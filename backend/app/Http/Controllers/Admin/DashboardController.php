@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\AreaExit;
+use App\Models\Attendance;
+use App\Models\Device;
+use App\Models\SelfieRequest;
+use App\Models\User;
+use App\Models\WorkLocation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\View\View;
+
+class DashboardController extends Controller
+{
+    public function __invoke(Request $request): View
+    {
+        $today = today();
+        $locations = WorkLocation::where('is_active', true)->orderBy('name')->get();
+        $areaId = $request->integer('area') ?: null;
+
+        $employees = User::employees()->where('is_active', true)
+            ->when($areaId, fn ($q) => $q->where('work_location_id', $areaId))
+            ->with(['shift', 'workLocation', 'attendances' => fn ($q) => $q->whereDate('work_date', $today)])
+            ->orderBy('name')
+            ->get();
+
+        $ongoingExits = AreaExit::ongoing()->with('user')->get()->keyBy('user_id');
+
+        $rows = $employees->map(fn (User $user) => $this->row($user, $ongoingExits->get($user->id)));
+
+        $scheduled = $rows->filter(fn ($r) => $r['scheduled'])->count();
+        $present = $rows->whereIn('state', ['inside', 'outside', 'signal_lost', 'checked_out'])->count();
+        $late = $rows->filter(fn ($r) => $r['attendance']?->status === 'late');
+        $outside = $rows->where('state', 'outside');
+
+        return view('admin.dashboard', [
+            'rows' => $rows,
+            'locations' => $locations,
+            'areaId' => $areaId,
+            'counts' => [
+                'all' => $rows->count(),
+                'inside' => $rows->where('state', 'inside')->count(),
+                'outside' => $outside->count(),
+                'late' => $late->count(),
+                'absent' => $rows->where('state', 'absent')->count(),
+                'checked_out' => $rows->where('state', 'checked_out')->count(),
+            ],
+            'stats' => [
+                'present' => $present,
+                'scheduled' => max($scheduled, $present),
+                'late' => $late->count(),
+                'avg_late' => $late->count() ? (int) round($late->avg(fn ($r) => $r['attendance']->late_minutes)) : 0,
+                'absent' => $rows->where('state', 'absent')->count(),
+                'outside' => $outside->count(),
+                'outside_long' => $outside->filter(fn ($r) => $r['exit']->minutesOutside() >= config('attendance.exit_escalate_minutes'))->count(),
+                'pending_reviews' => AreaExit::where('status', AreaExit::STATUS_PENDING_REVIEW)->count(),
+                'missed_selfies' => SelfieRequest::whereDate('requested_at', $today)->where('status', 'missed')->count(),
+                'pending_devices' => Device::where('is_approved', false)->count(),
+            ],
+            'escalated' => AreaExit::ongoing()->whereNotNull('escalated_at')->with('user')->get(),
+            'map' => $this->mapData($areaId, $locations),
+            'activity' => $this->activity($today),
+        ]);
+    }
+
+    private function row(User $user, ?AreaExit $exit): array
+    {
+        $today = today();
+        $attendance = $user->attendances->first();
+        $shift = $user->shift;
+        $scheduled = $shift?->worksOn($today) ?? false;
+
+        $state = match (true) {
+            $attendance && $attendance->check_out_at !== null => 'checked_out',
+            $attendance && $exit !== null => 'outside',
+            $attendance && $attendance->signal_lost_at !== null => 'signal_lost',
+            (bool) $attendance => 'inside',
+            ! $scheduled => 'day_off',
+            $shift && now()->gt($shift->startsAt($today)->addMinutes($shift->grace_minutes)) => 'absent',
+            default => 'not_yet',
+        };
+
+        // Groups used by the filter buttons above the table.
+        $groups = [$state];
+        if ($attendance?->status === 'late') {
+            $groups[] = 'late';
+        }
+
+        return compact('user', 'attendance', 'exit', 'state', 'scheduled', 'groups');
+    }
+
+    /** Latest position of everyone checked in, for one work area. */
+    private function mapData(?int $areaId, Collection $locations): ?array
+    {
+        $open = Attendance::open()->whereDate('work_date', today())
+            ->when($areaId, fn ($q) => $q->where('work_location_id', $areaId))
+            ->with(['user:id,name', 'pings' => fn ($q) => $q->latest('recorded_at')->limit(1)])
+            ->get();
+
+        $area = $areaId
+            ? $locations->firstWhere('id', $areaId)
+            : $locations->firstWhere('id', $open->countBy('work_location_id')->sortDesc()->keys()->first()) ?? $locations->first();
+
+        if (! $area) {
+            return null;
+        }
+
+        $ongoing = AreaExit::ongoing()->pluck('exited_at', 'user_id');
+
+        $points = $open->where('work_location_id', $area->id)->map(function (Attendance $a) use ($ongoing) {
+            $ping = $a->pings->first();
+
+            return [
+                'name' => $a->user?->name,
+                'lat' => $ping?->latitude ?? $a->check_in_lat,
+                'lng' => $ping?->longitude ?? $a->check_in_lng,
+                'state' => $a->signal_lost_at ? 'nosignal' : ($ongoing->has($a->user_id) ? 'outside' : 'inside'),
+                'minutes' => $ongoing->has($a->user_id) ? (int) $ongoing[$a->user_id]->diffInMinutes(now()) : null,
+            ];
+        })->values();
+
+        return [
+            'area' => ['name' => $area->name, 'lat' => $area->latitude, 'lng' => $area->longitude, 'r' => $area->radius_meters],
+            'points' => $points,
+            'counts' => $points->countBy('state'),
+            'employees' => User::employees()->where('is_active', true)->where('work_location_id', $area->id)->count(),
+        ];
+    }
+
+    /** Today's latest events, newest first. */
+    private function activity($today): Collection
+    {
+        $events = collect();
+
+        AreaExit::with('user')->whereDate('exited_at', $today)->latest('exited_at')->limit(10)->get()->each(function (AreaExit $x) use ($events) {
+            $events->push(['at' => $x->exited_at, 'name' => $x->user->name, 'text' => $x->reason ? __('left the area · reason sent') : __('left the area · no reason yet'), 'pill' => null]);
+            if ($x->returned_at) {
+                $events->push(['at' => $x->returned_at, 'name' => $x->user->name, 'text' => __('came back to the area after :n min', ['n' => $x->duration_minutes]), 'pill' => null]);
+            }
+        });
+
+        SelfieRequest::with('user')->whereDate('requested_at', $today)->where('status', 'missed')->latest('due_at')->limit(5)->get()
+            ->each(fn (SelfieRequest $s) => $events->push(['at' => $s->due_at, 'name' => $s->user->name, 'text' => __('missed a selfie request'), 'pill' => ['r', __('Missed')]]));
+
+        Attendance::with('user')->whereDate('work_date', $today)->where('status', 'late')->latest('check_in_at')->limit(5)->get()
+            ->each(fn (Attendance $a) => $events->push(['at' => $a->check_in_at, 'name' => $a->user->name, 'text' => __('checked in late'), 'pill' => ['o', __('Late :n m', ['n' => $a->late_minutes])]]));
+
+        Device::with('user')->where('is_approved', false)->latest()->limit(3)->get()
+            ->each(fn (Device $d) => $events->push(['at' => $d->created_at, 'name' => __('New phone'), 'text' => __('waiting for approval · :who, :model', ['who' => $d->user->name, 'model' => $d->model ?? $d->platform]), 'pill' => null]));
+
+        return $events->sortByDesc('at')->take(8)->values();
+    }
+}

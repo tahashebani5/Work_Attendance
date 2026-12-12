@@ -1,0 +1,35 @@
+name: attendance_app
+description: Employee attendance app - geofenced check-in, area alerts and periodic selfies.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  provider: ^6.1.2
+  dio: ^5.7.0
+  geolocator: ^13.0.2
+  camera: ^0.11.0+2
+  google_mlkit_face_detection: ^0.12.0
+  flutter_local_notifications: ^18.0.1
+  firebase_core: ^3.8.0
+  firebase_messaging: ^15.1.5
+  flutter_secure_storage: ^9.2.2
+  device_info_plus: ^11.1.1
+  uuid: ^4.5.1
+  # Version is chosen by flutter_localizations.
+  intl: any
+  google_fonts: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

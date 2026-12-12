@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Attendance extends Model
+{
+    protected $fillable = [
+        'user_id', 'work_location_id', 'shift_id', 'work_date',
+        'check_in_at', 'check_in_lat', 'check_in_lng', 'check_in_accuracy', 'check_in_selfie',
+        'check_out_at', 'check_out_lat', 'check_out_lng', 'check_out_accuracy', 'check_out_selfie', 'auto_checked_out',
+        'status', 'late_minutes', 'worked_minutes', 'outside_minutes',
+        'next_selfie_at', 'last_ping_at', 'signal_lost_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'work_date' => 'date',
+            'check_in_at' => 'datetime',
+            'check_out_at' => 'datetime',
+            'next_selfie_at' => 'datetime',
+            'last_ping_at' => 'datetime',
+            'signal_lost_at' => 'datetime',
+            'check_in_lat' => 'float',
+            'check_in_lng' => 'float',
+            'check_out_lat' => 'float',
+            'check_out_lng' => 'float',
+            'auto_checked_out' => 'boolean',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function workLocation(): BelongsTo
+    {
+        return $this->belongsTo(WorkLocation::class);
+    }
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(Shift::class);
+    }
+
+    public function pings(): HasMany
+    {
+        return $this->hasMany(LocationPing::class);
+    }
+
+    public function areaExits(): HasMany
+    {
+        return $this->hasMany(AreaExit::class);
+    }
+
+    public function selfieRequests(): HasMany
+    {
+        return $this->hasMany(SelfieRequest::class);
+    }
+
+    public function scopeOpen(Builder $query): Builder
+    {
+        return $query->whereNull('check_out_at');
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->check_out_at === null;
+    }
+}

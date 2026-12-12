@@ -1,0 +1,477 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../actions.dart';
+import '../i18n.dart';
+import '../models.dart';
+import '../services/tracker.dart';
+import '../state/app_state.dart';
+import '../theme.dart';
+import '../widgets/ui.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  Timer? _clock;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Keeps the countdown and "time outside" fresh.
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<AppState>().refreshQuietly();
+    }
+  }
+
+  Future<void> _guard(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    context.watch<L10n>();
+    final p = state.profile!;
+    final selfie = p.pendingSelfie;
+    final showSelfie = selfie != null && selfie.timeLeft > Duration.zero;
+
+    return SafeArea(
+      child: RefreshIndicator(
+        onRefresh: state.refreshQuietly,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          children: [
+            _Header(name: p.name, hasAlerts: showSelfie || p.openExit != null),
+            const SizedBox(height: 6),
+            Text(
+              [l10n.fullDate(DateTime.now()), if (p.checkedIn && p.shift != null) '${p.shift!.name} ${p.shift!.startTime} – ${p.shift!.endTime}'].join(' · '),
+              style: const TextStyle(fontSize: 14, color: AppColors.muted),
+            ),
+            const SizedBox(height: 14),
+            if (state.offline) ...[const _OfflineBanner(), const SizedBox(height: 12)],
+            if (showSelfie) ...[
+              _SelfieAlert(request: selfie, onTap: () => _guard(() => AppActions.periodicSelfie(context))),
+              const SizedBox(height: 12),
+            ],
+            if (p.openExit != null) ...[
+              _ExitAlert(exit: p.openExit!, onTap: () => _guard(() => AppActions.exitReason(context))),
+              const SizedBox(height: 12),
+            ],
+            if (!p.checkedIn && !p.finishedToday) ..._idle(p, state.offline) else ..._working(p, state.offline),
+          ],
+        ),
+      ),
+    );
+  }
+
+  L10n get l10n => L10n.instance;
+
+  // --- Not checked in yet ---
+  List<Widget> _idle(Profile p, bool offline) {
+    final shift = p.shift;
+    return [
+      AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text(tr('today').toUpperCase(),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted, letterSpacing: 0.6)),
+            ),
+            StatusPill.grey(shift?.worksToday == false ? tr('dayOff') : tr('notCheckedIn')),
+          ]),
+          const SizedBox(height: 14),
+          _InfoRow(icon: Icons.schedule, title: shift?.name ?? tr('shift'), subtitle: shift == null ? tr('notAssigned') : '${shift.startTime} – ${shift.endTime}'),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(height: 1, color: AppColors.divider)),
+          _InfoRow(icon: Icons.business_outlined, label: tr('workArea'), title: p.area?.name ?? tr('notAssigned')),
+        ]),
+      ),
+      const SizedBox(height: 14),
+      const _LiveLocation(key: ValueKey('location-idle'), oneShot: true),
+      const SizedBox(height: 28),
+      Center(child: _CheckInCircle(busy: _busy, onTap: offline ? null : () => _guard(() => AppActions.checkIn(context)))),
+      const SizedBox(height: 14),
+      Text(tr('checkInHint'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+    ];
+  }
+
+  // --- Checked in, or finished for today ---
+  List<Widget> _working(Profile p, bool offline) {
+    final today = p.today!;
+    final worked = today.workedMinutes ?? DateTime.now().difference(today.checkInAt).inMinutes;
+    final outside = today.outsideMinutes + (p.openExit != null ? DateTime.now().difference(p.openExit!.exitedAt).inMinutes : 0);
+
+    return [
+      AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            if (!today.isOpen)
+              StatusPill.grey(tr('dayFinished'))
+            else if (today.isLate)
+              StatusPill.orange(tr('lateMin', {'n': today.lateMinutes}))
+            else
+              StatusPill.green(tr('onTime')),
+            const Spacer(),
+            Flexible(child: Text(p.area?.name ?? '', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: AppColors.muted))),
+          ]),
+          const SizedBox(height: 16),
+          Text(tr('checkedInAt'), style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+          Text(l10n.time(today.checkInAt), style: const TextStyle(fontSize: 34, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
+          if (today.checkOutAt != null)
+            Text('${tr('checkedOutAt', {'t': l10n.time(today.checkOutAt!)})}${today.autoCheckedOut ? ' ${tr('auto')}' : ''}',
+                style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(child: _Tile(label: tr('workedToday'), value: l10n.duration(worked))),
+            const SizedBox(width: 10),
+            Expanded(child: _Tile(label: tr('timeOutside'), value: tr('minutes', {'n': outside}), warn: outside > 0)),
+          ]),
+        ]),
+      ),
+      const SizedBox(height: 14),
+      if (today.isOpen) ...[
+        if (p.trackingEnabled) ...[
+          const _LiveLocation(key: ValueKey('location-live'), oneShot: false),
+          const SizedBox(height: 14),
+        ],
+        if (p.selfieIntervalMinutes != null) ...[
+          AppCard(
+            color: AppColors.primaryTint,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: Row(children: [
+              const IconBubble(icon: Icons.camera_front_outlined, background: Colors.white, color: AppColors.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(tr('selfieInfo', {'n': p.selfieIntervalMinutes}),
+                    style: const TextStyle(fontSize: 14, height: 1.45, color: AppColors.primaryText)),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 24),
+        ],
+        PillButton(
+          label: tr('checkOut'),
+          icon: Icons.logout,
+          color: AppColors.red,
+          height: 64,
+          fontSize: 18,
+          letterSpacing: l10n.isArabic ? 0 : 1,
+          busy: _busy,
+          onPressed: offline ? null : () => _guard(() => AppActions.checkOut(context)),
+        ),
+      ] else
+        AppCard(
+          color: AppColors.greenSoft,
+          child: Row(children: [
+            const IconBubble(icon: Icons.check_rounded, background: AppColors.green, color: Colors.white),
+            const SizedBox(width: 14),
+            Expanded(child: Text(tr('doneToday'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.greenText))),
+          ]),
+        ),
+    ];
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.name, required this.hasAlerts});
+
+  final String name;
+  final bool hasAlerts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      Container(
+        width: 44,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
+        child: Text(initials(name), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(greeting(), style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+          Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+        ]),
+      ),
+      Stack(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          child: Icon(Icons.notifications_none_rounded, color: AppColors.textStrong, semanticLabel: tr('notifications')),
+        ),
+        if (hasAlerts)
+          PositionedDirectional(
+            top: 9,
+            end: 10,
+            child: Container(
+              width: 11,
+              height: 11,
+              decoration: BoxDecoration(color: AppColors.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+            ),
+          ),
+      ]),
+    ]);
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.title, this.subtitle, this.label});
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      IconBubble(icon: icon, background: AppColors.primaryTint, color: AppColors.primary, round: false),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (label != null) Text(label!, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+          if (subtitle != null) Text(subtitle!, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.label, required this.value, this.warn = false});
+
+  final String label;
+  final String value;
+  final bool warn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(color: warn ? AppColors.orangeSoft : AppColors.field, borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: TextStyle(fontSize: 12, color: warn ? AppColors.orangeText2 : AppColors.muted)),
+        const SizedBox(height: 2),
+        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: warn ? AppColors.orangeButton : AppColors.text)),
+      ]),
+    );
+  }
+}
+
+/// Live distance card. While checked in it follows the tracker;
+/// before check-in it reads the position once (and again on pull-to-refresh).
+class _LiveLocation extends StatefulWidget {
+  const _LiveLocation({super.key, required this.oneShot});
+
+  final bool oneShot;
+
+  @override
+  State<_LiveLocation> createState() => _LiveLocationState();
+}
+
+class _LiveLocationState extends State<_LiveLocation> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.oneShot) Tracker.instance.peek(context.read<AppState>().profile?.area);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Tracker.instance,
+      builder: (context, _) {
+        final t = Tracker.instance;
+        return LocationStatusCard(
+          inside: t.inside,
+          distance: t.distance,
+          accuracy: t.lastPosition?.accuracy,
+          waiting: t.running || t.peeking,
+        );
+      },
+    );
+  }
+}
+
+class _CheckInCircle extends StatelessWidget {
+  const _CheckInCircle({required this.busy, required this.onTap});
+
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: enabled ? AppColors.greenHalo : AppColors.greyPill, shape: BoxShape.circle),
+      child: Material(
+        color: enabled ? AppColors.greenButton : AppColors.disabled,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: busy ? null : onTap,
+          child: SizedBox(
+            width: 176,
+            height: 176,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (busy)
+                const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))
+              else
+                Icon(Icons.fingerprint, size: 52, color: enabled ? Colors.white : AppColors.muted),
+              const SizedBox(height: 8),
+              Text(tr('checkIn'),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: L10n.instance.isArabic ? 0 : 1, color: enabled ? Colors.white : AppColors.muted)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelfieAlert extends StatelessWidget {
+  const _SelfieAlert({required this.request, required this.onTap});
+
+  final SelfieRequestInfo request;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = request.timeLeft;
+    final clock = '${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}';
+    return AppCard(
+      color: AppColors.red,
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 16, 16, 16),
+      child: Row(children: [
+        const IconBubble(icon: Icons.camera_front_outlined, background: Colors.white, color: AppColors.red),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('selfieRequired'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+            Text(tr('timeLeft', {'t': clock}), style: const TextStyle(fontSize: 14, color: Colors.white)),
+          ]),
+        ),
+        _SmallButton(label: tr('take'), background: Colors.white, color: AppColors.redText2, onTap: onTap),
+      ]),
+    );
+  }
+}
+
+class _ExitAlert extends StatelessWidget {
+  const _ExitAlert({required this.exit, required this.onTap});
+
+  final AreaExitInfo exit;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes = DateTime.now().difference(exit.exitedAt).inMinutes;
+    return AppCard(
+      color: AppColors.orangeSoft,
+      border: AppColors.orangeBorder,
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 16, 16, 16),
+      child: Row(children: [
+        const IconBubble(icon: Icons.wrong_location_outlined, background: AppColors.orange, color: Colors.white),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('outsideArea'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.orangeText)),
+            Text(exit.needsReason ? tr('minutes', {'n': minutes}) : tr('reasonSent'),
+                style: const TextStyle(fontSize: 14, color: AppColors.orangeText2)),
+          ]),
+        ),
+        if (exit.needsReason) _SmallButton(label: tr('reason'), background: AppColors.orangeButton, color: Colors.white, onTap: onTap),
+      ]),
+    );
+  }
+}
+
+class _SmallButton extends StatelessWidget {
+  const _SmallButton({required this.label, required this.background, required this.color, required this.onTap});
+
+  final String label;
+  final Color background;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: background,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          alignment: Alignment.center,
+          child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
+        ),
+      ),
+    );
+  }
+}
+
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(color: AppColors.slate, borderRadius: BorderRadius.circular(20)),
+      child: Row(children: [
+        const Icon(Icons.wifi_off_rounded, color: Colors.white, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '${tr('offlineTitle')} ', style: const TextStyle(fontWeight: FontWeight.w600)),
+              TextSpan(text: tr('offlineText')),
+            ]),
+            style: const TextStyle(fontSize: 14, height: 1.4, color: Colors.white),
+          ),
+        ),
+        TextButton(
+          onPressed: () => context.read<AppState>().refreshQuietly(),
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          child: Text(tr('tryAgain')),
+        ),
+      ]),
+    );
+  }
+}
