@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../actions.dart';
 import '../i18n.dart';
 import '../models.dart';
+import 'background_location_screen.dart';
 import 'notifications_screen.dart';
 import '../services/offline_queue.dart';
 import '../services/tracker.dart';
@@ -109,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             if (state.queuedToday != null)
               ..._queuedDay(p, state.queuedToday!, blocked)
             else if (!p.checkedIn && !p.finishedToday)
-              ..._idle(p, state.offline, blocked)
+              ..._idle(p, state.offline, blocked, state.autoNeedsPermission)
             else
               ..._working(p, blocked),
           ],
@@ -121,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   L10n get l10n => L10n.instance;
 
   // --- Not checked in yet ---
-  List<Widget> _idle(Profile p, bool offline, bool blocked) {
+  List<Widget> _idle(Profile p, bool offline, bool blocked, bool autoNeedsPermission) {
     return [
       _TodayCard(profile: p),
       if (p.dayStatus == 'holiday' || p.dayStatus == 'leave') ...[
@@ -134,6 +135,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       const SizedBox(height: 14),
       const _LiveLocation(key: ValueKey('location-idle'), oneShot: true),
       const SizedBox(height: 24),
+      if (p.attendanceMode == 'auto') ...[
+        if (autoNeedsPermission)
+          _AutoPermissionCard(onTap: () => BackgroundLocationScreen.open(context))
+        else
+          _InfoBanner(icon: Icons.near_me_outlined, text: tr('autoModeOn')),
+        const SizedBox(height: 14),
+        // Fallback when arrival is not detected (GPS off, app closed after a reboot…).
+        PillButton(
+          label: tr('checkInNow'),
+          icon: Icons.fingerprint,
+          outlined: true,
+          fontSize: 15,
+          busy: _busy,
+          onPressed: blocked ? null : () => _guard(() => AppActions.checkIn(context)),
+        ),
+      ] else ...[
       PillButton(
         label: tr('checkIn'),
         icon: Icons.fingerprint,
@@ -147,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       const SizedBox(height: 12),
       Text(p.onFieldWork ? tr('checkInHintField') : tr('checkInHint'),
           textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.muted)),
+      ],
       if (p.area?.hasKiosk ?? false) ...[
         const SizedBox(height: 16),
         PillButton(
@@ -625,6 +643,29 @@ class _OfflineBanner extends StatelessWidget {
           style: TextButton.styleFrom(foregroundColor: Colors.white),
           child: Text(tr('tryAgain')),
         ),
+      ]),
+    );
+  }
+}
+
+/// Automatic mode needs location "all the time".
+class _AutoPermissionCard extends StatelessWidget {
+  const _AutoPermissionCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      color: AppColors.primaryTint,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          IconBubble(icon: Icons.near_me_outlined, background: AppColors.card, color: AppColors.primary),
+          const SizedBox(width: 14),
+          Expanded(child: Text(tr('autoNeedsAlways'), style: TextStyle(fontSize: 14, height: 1.45, color: AppColors.primaryText))),
+        ]),
+        const SizedBox(height: 12),
+        PillButton(label: tr('autoAllow'), icon: Icons.location_on_outlined, fontSize: 15, onPressed: onTap),
       ]),
     );
   }

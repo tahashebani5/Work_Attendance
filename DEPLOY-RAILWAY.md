@@ -135,6 +135,22 @@ Paste the **whole content** of the Firebase service-account JSON file into a var
 FIREBASE_CREDENTIALS_JSON={"type":"service_account", ... }
 ```
 
+## Automatic check-in and offline mode
+
+Both are off by default. The admin turns them on in **Settings** in the admin panel.
+
+**Automatic check-in** (mode `auto`) needs the phone's location "all the time":
+
+- **Google Play:** the app asks for background location (`ACCESS_BACKGROUND_LOCATION`), so you must fill in Play Console → App content → **Location permissions**. Explain that the location is used only to check the employee in when they arrive at work, only before check-in, and that no route is stored. Play also asks for a short video showing the in-app explanation screen, then the system prompt.
+- **App Store:** in the review notes, say that "Always" location is used only in companies that turn on automatic check-in, only to detect arrival at the work area, and that it stops once the employee is checked in.
+- After the phone restarts, or after the app is force-closed, the phone stops watching until the employee opens the app once. The reminder push before the shift (`attendance:reminders`) covers this. The employee can always use the **Check in now** button.
+
+**Offline check-in** (setting `offline_check_in`):
+
+- Items older than `ATTENDANCE_OFFLINE_MAX_HOURS` (default `72`) are sent to the admin review page instead of being applied.
+- The time of an offline item comes from the phone's time since power-on, never from the phone clock. Changing the phone's date or time does not change the recorded time, and admins see a note when the phone clock was off.
+- A modified (hacked) copy of the app could still send made-up times. On Android the satellite time of a recent GPS fix catches this. Otherwise the admin review page and the clock notes are the safety net. Turn offline mode on only where it is needed.
+
 ## Updating later
 
 Every `git push` to `main` redeploys both services automatically.

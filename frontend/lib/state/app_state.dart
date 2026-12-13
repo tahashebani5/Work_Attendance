@@ -13,6 +13,7 @@ import '../config.dart';
 import '../i18n.dart';
 import '../models.dart';
 import '../services/api.dart';
+import '../services/arrival_watcher.dart';
 import '../services/device_identity.dart';
 import '../services/device_security.dart';
 import '../services/location.dart';
@@ -87,6 +88,7 @@ class AppState extends ChangeNotifier {
     // Waiting offline items stay on the phone, in this employee's own folder, until they sign in again.
     _syncTimer?.cancel();
     _syncTimer = null;
+    _stopArrival();
     _offline = null;
     _offlineUser = null;
     await (await SharedPreferences.getInstance()).remove(_profileCacheKey);
@@ -122,6 +124,7 @@ class AppState extends ChangeNotifier {
       rethrow;
     }
     _syncTracker();
+    unawaited(syncAutoCheckIn());
     _maybeNotifySelfie(profile?.pendingSelfie);
     notifyListeners();
   }
@@ -239,10 +242,10 @@ class AppState extends ChangeNotifier {
 
   /// Sends the action, or saves it for later. Returns the "saved offline" message, or null when the server recorded it.
   Future<String?> _attend(String type, Position position, File? photo,
-      {PhotoKind? kind, String? qrCode, void Function(int, int)? onRetry}) async {
+      {PhotoKind? kind, String? qrCode, String? method, void Function(int, int)? onRetry}) async {
     // The moment of the action: the photo was just taken. Read before any network wait.
     final requestId = const Uuid().v4();
-    final item = await _capture(requestId, type, position, photo, kind);
+    final item = await _capture(requestId, type, position, photo, kind, method);
 
     // Actions still waiting must reach the server first, or this one would arrive out of order.
     await flushOffline();
@@ -258,6 +261,7 @@ class AppState extends ChangeNotifier {
           ...LocationHelper.toJson(position),
           ...proof,
           'client_request_id': requestId,
+          if (method != null) 'method': method,
           if (photo != null) 'selfie': await MultipartFile.fromFile(photo.path, filename: kind == PhotoKind.office ? 'office.jpg' : 'selfie.jpg'),
         })),
         onRetry: onRetry,
@@ -301,7 +305,7 @@ class AppState extends ChangeNotifier {
 
   /// Everything an offline action needs, taken at the moment of the action. Null when the phone can't give
   /// a trusted time (then nothing can be saved for later).
-  Future<OfflineItem?> _capture(String requestId, String type, Position position, File? photo, PhotoKind? kind) async {
+  Future<OfflineItem?> _capture(String requestId, String type, Position position, File? photo, PhotoKind? kind, String? method) async {
     if (!(profile?.offlineAllowed ?? false)) return null;
     try {
       final clock = await TrustedClock.read();
@@ -315,6 +319,7 @@ class AppState extends ChangeNotifier {
         isMocked: position.isMocked,
         photoPath: photo?.path,
         photoKind: photo == null ? null : (kind == PhotoKind.office ? 'office' : 'selfie'),
+        method: method,
         eventElapsedMs: clock.elapsedMs,
         eventBootId: clock.bootId,
         deviceWallTime: clock.wallTime,
@@ -341,6 +346,7 @@ class AppState extends ChangeNotifier {
     await sync.queue.add(item);
     offline = true;
     _scheduleSync();
+    unawaited(syncAutoCheckIn());
     notifyListeners();
     return tr(type == 'check_in' ? 'savedOffline' : 'savedOfflineOut');
   }
@@ -468,8 +474,59 @@ class AppState extends ChangeNotifier {
       json['pending_selfie'] = null;
       profile = Profile.fromJson(json);
       offline = true;
+      unawaited(syncAutoCheckIn());
     } catch (e) {
       debugPrint('Cached profile unreadable: $e');
+    }
+  }
+
+  // --- Automatic check-in ---
+
+  ArrivalWatcher? _arrival;
+
+  /// Automatic mode is on but location "all the time" is not granted: the home screen asks for it.
+  bool autoNeedsPermission = false;
+
+  /// True while the phone is watching for the employee's arrival.
+  bool get autoWatching => _arrival?.running ?? false;
+
+  /// Starts or stops watching for arrival to match the profile, the waiting actions and the permission.
+  Future<void> syncAutoCheckIn() async {
+    final p = profile;
+    final applies = p != null && autoCheckInApplies(p, dayState);
+    final needsPermission = applies && !await LocationHelper.hasAlwaysPermission().catchError((Object _) => false);
+    final before = (autoWatching, autoNeedsPermission);
+    if (!applies || needsPermission) {
+      _stopArrival();
+    } else if (!autoWatching) {
+      _arrival = ArrivalWatcher(
+        positions: LocationHelper.arrivalStream(),
+        area: p.area!,
+        opensAt: p.shift!.checkInOpensAt!,
+        closesAt: p.shift!.endsAt!,
+        maxAccuracy: p.maxGpsAccuracy,
+        checkIn: _autoCheckIn,
+      )..start();
+    }
+    autoNeedsPermission = needsPermission;
+    if (before != (autoWatching, autoNeedsPermission)) notifyListeners();
+  }
+
+  void _stopArrival() {
+    _arrival?.stop();
+    _arrival = null;
+  }
+
+  /// The watcher's single check-in: no photo in automatic mode. Saved for later like a manual one when offline.
+  Future<bool> _autoCheckIn(Position position) async {
+    try {
+      final saved = await _attend('check_in', position, null, method: 'auto');
+      await Notifications.show(Notifications.infoId, tr('autoCheckedInTitle'), saved ?? tr('msgCheckedIn'), payload: 'home');
+      return true;
+    } on ApiException catch (e) {
+      // The admin switched back to manual: refreshing stops the watcher.
+      if (e.code == 'auto_mode_off') await refreshQuietly();
+      return false;
     }
   }
 

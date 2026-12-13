@@ -37,6 +37,48 @@ class LocationHelper {
     }
   }
 
+  /// Automatic check-in needs location "all the time". Asks once more when only "while using" is granted
+  /// (iOS shows the upgrade prompt; Android 11+ only offers it in the app settings). True when granted.
+  static Future<bool> ensureAlwaysPermission() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return false;
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied || permission == LocationPermission.whileInUse) {
+      permission = await Geolocator.requestPermission();
+    }
+    return permission == LocationPermission.always;
+  }
+
+  static Future<bool> hasAlwaysPermission() async => await Geolocator.checkPermission() == LocationPermission.always;
+
+  /// Positions for automatic check-in, also in the background. Only compared with the work area on the phone.
+  static Stream<Position> arrivalStream() {
+    final LocationSettings settings;
+    if (Platform.isAndroid) {
+      settings = AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 25,
+        intervalDuration: const Duration(seconds: 30),
+        foregroundNotificationConfig: ForegroundNotificationConfig(
+          notificationTitle: tr('autoWatchTitle'),
+          notificationText: tr('autoWatchBody'),
+          setOngoing: true,
+        ),
+      );
+    } else if (Platform.isIOS) {
+      settings = AppleSettings(
+        accuracy: LocationAccuracy.high,
+        activityType: ActivityType.other,
+        distanceFilter: 25,
+        pauseLocationUpdatesAutomatically: false,
+        showBackgroundLocationIndicator: true,
+        allowBackgroundLocationUpdates: true,
+      );
+    } else {
+      settings = const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 25);
+    }
+    return Geolocator.getPositionStream(locationSettings: settings);
+  }
+
   /// [gpsProvider]: on Android, read from the GPS chip itself rather than the fused provider, so the phone keeps a
   /// GPS fix whose satellite time can check the time of an offline check-in.
   static Future<Position> current({bool gpsProvider = false}) async {

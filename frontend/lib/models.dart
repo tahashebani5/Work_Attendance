@@ -46,7 +46,7 @@ class WorkArea {
 }
 
 class ShiftInfo {
-  ShiftInfo({required this.name, required this.startTime, required this.endTime, required this.graceMinutes, required this.worksToday, this.checkInOpensAt});
+  ShiftInfo({required this.name, required this.startTime, required this.endTime, required this.graceMinutes, required this.worksToday, this.checkInOpensAt, this.endsAt});
 
   final String name;
   final String startTime;
@@ -57,6 +57,9 @@ class ShiftInfo {
   /// The earliest moment check-in is accepted today (shift start minus the early window).
   final DateTime? checkInOpensAt;
 
+  /// When today's shift ends: after it, automatic check-in stops trying.
+  final DateTime? endsAt;
+
   factory ShiftInfo.fromJson(Map<String, dynamic> j) => ShiftInfo(
         name: j['name'] as String,
         startTime: j['start_time'] as String,
@@ -64,6 +67,7 @@ class ShiftInfo {
         graceMinutes: _int(j['grace_minutes']),
         worksToday: j['works_today'] == true,
         checkInOpensAt: _date(j['check_in_opens_at']),
+        endsAt: _date(j['ends_at']),
       );
 }
 
