@@ -6,7 +6,9 @@
     <div style="display:flex;flex-direction:column;gap:6px">
         <h1>{{ __('Activity log') }}</h1>
         <span class="sub" style="font-size:13px">{{ __('Every change made in this panel: who did it, when, and what changed.') }}</span>
+        <span class="sub" style="font-size:13px">{{ __('Entries can never be changed or deleted. Each one is linked to the one before it, so any tampering is detected.') }}</span>
     </div>
+    <form method="POST" action="{{ route('admin.audit.verify') }}">@csrf<button class="b1">{{ __('Verify chain') }}</button></form>
 </header>
 
 <form class="panel" method="GET" style="padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
@@ -25,12 +27,13 @@
 <section class="panel" style="margin-top:16px">
     <div class="scroll" style="border-top:0">
         <table class="t">
-            <thead><tr><th>{{ __('When') }}</th><th>{{ __('Who') }}</th><th>{{ __('Action') }}</th><th>{{ __('What') }}</th><th>{{ __('Changes') }}</th></tr></thead>
+            <thead><tr><th>#</th><th>{{ __('When') }}</th><th>{{ __('Who') }}</th><th>{{ __('Action') }}</th><th>{{ __('What') }}</th><th>{{ __('Changes') }}</th><th>{{ __('Reason') }}</th></tr></thead>
             <tbody>
             @forelse ($logs as $log)
                 <tr>
+                    <td class="num">#{{ $log->seq }}</td>
                     <td style="white-space:nowrap">{{ $log->created_at->format('Y-m-d H:i') }}</td>
-                    <td>{{ $log->user?->name ?? __('System') }}</td>
+                    <td>{{ $log->actor_name ?? $log->user?->name ?? __('System') }}</td>
                     <td><span class="pill {{ ['created' => 'g', 'deleted' => 'r', 'rejected' => 'r', 'approved' => 'g'][$log->action] ?? 'bl' }}">{{ __(ucfirst(str_replace('_', ' ', $log->action))) }}</span></td>
                     <td>{{ __($log->subject_type ?? '—') }} <span class="sub">{{ $log->subject_label }}</span></td>
                     <td style="font-size:12.5px;max-width:460px">
@@ -44,9 +47,10 @@
                             </div>
                         @endforeach
                     </td>
+                    <td style="font-size:12.5px;max-width:280px">{{ $log->reason ?? '—' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="muted">{{ __('Nothing logged yet.') }}</td></tr>
+                <tr><td colspan="7" class="muted">{{ __('Nothing logged yet.') }}</td></tr>
             @endforelse
             </tbody>
         </table>

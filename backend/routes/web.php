@@ -79,6 +79,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('announcements', [AnnouncementController::class, 'store'])->name('announcements.store');
 
             Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
+            Route::post('audit/verify', [AuditLogController::class, 'verify'])->name('audit.verify');
         });
     });
 });
