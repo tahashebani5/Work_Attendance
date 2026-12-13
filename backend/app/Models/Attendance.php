@@ -14,8 +14,8 @@ class Attendance extends Model
 
     protected $fillable = [
         'user_id', 'work_location_id', 'shift_id', 'work_date',
-        'check_in_at', 'check_in_lat', 'check_in_lng', 'check_in_accuracy', 'check_in_selfie', 'check_in_method', 'check_in_face_score',
-        'check_out_at', 'check_out_lat', 'check_out_lng', 'check_out_accuracy', 'check_out_selfie', 'auto_checked_out',
+        'check_in_at', 'check_in_lat', 'check_in_lng', 'check_in_accuracy', 'check_in_selfie', 'check_in_method', 'check_in_by', 'check_in_face_score',
+        'check_out_at', 'check_out_lat', 'check_out_lng', 'check_out_accuracy', 'check_out_selfie', 'check_out_method', 'check_out_by', 'auto_checked_out',
         'status', 'late_minutes', 'worked_minutes', 'outside_minutes', 'overtime_minutes', 'corrected',
         'next_selfie_at', 'last_ping_at', 'signal_lost_at',
     ];
@@ -62,6 +62,12 @@ class Attendance extends Model
     public function areaExits(): HasMany
     {
         return $this->hasMany(AreaExit::class);
+    }
+
+    /** Every check-in and check-out recorded for this day, including superseded ones. */
+    public function events(): HasMany
+    {
+        return $this->hasMany(AttendanceEvent::class);
     }
 
     public function selfieRequests(): HasMany

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Attendance;
+use App\Models\AttendanceEvent;
 use App\Models\AuditLog;
 use App\Models\Device;
 use App\Models\EmployeeRequest;
@@ -58,7 +59,7 @@ class AttendanceService
 
         $lateMinutes = $this->lateMinutes($shift, $today, $now);
 
-        $attendance = DB::transaction(function () use ($user, $location, $shift, $position, $selfie, $now, $today, $lateMinutes, $method) {
+        $attendance = DB::transaction(function () use ($user, $location, $shift, $position, $selfie, $now, $today, $lateMinutes, $method, $proof) {
             $attendance = $user->attendances()->create([
                 'work_location_id' => $location->id,
                 'shift_id' => $shift->id,
@@ -72,6 +73,16 @@ class AttendanceService
                 'status' => $lateMinutes > 0 ? 'late' : 'on_time',
                 'late_minutes' => $lateMinutes,
                 'last_ping_at' => $now,
+            ]);
+
+            AttendanceEvent::record($attendance, AttendanceEvent::TYPE_IN, [
+                'method' => $method,
+                'occurred_at' => $now,
+                'latitude' => $position['latitude'],
+                'longitude' => $position['longitude'],
+                'accuracy' => $position['accuracy'],
+                'selfie' => $attendance->check_in_selfie,
+                'device_id' => ($proof['device'] ?? null)?->id,
             ]);
 
             $attendance->setRelation('user', $user);
@@ -97,12 +108,13 @@ class AttendanceService
         }
 
         $location = $attendance->workLocation ?? $this->assignment($user, CarbonImmutable::parse($attendance->work_date))[0];
-        $this->assertAtWork($user, $location, $position, $proof, 'check out', CarbonImmutable::now());
+        $method = $this->assertAtWork($user, $location, $position, $proof, 'check out', CarbonImmutable::now());
 
-        return DB::transaction(function () use ($attendance, $position, $selfie, $user) {
+        return DB::transaction(function () use ($attendance, $position, $selfie, $user, $method, $proof) {
             $this->tracker->closeOngoingExit($attendance, now());
 
             $attendance->update([
+                'check_out_method' => $method,
                 'check_out_at' => now(),
                 'check_out_lat' => $position['latitude'],
                 'check_out_lng' => $position['longitude'],
@@ -111,6 +123,16 @@ class AttendanceService
                 'worked_minutes' => (int) $attendance->check_in_at->diffInMinutes(now()),
                 'overtime_minutes' => $this->overtimeMinutes($attendance->shift, $attendance->work_date, now()),
                 'next_selfie_at' => null,
+            ]);
+
+            AttendanceEvent::record($attendance, AttendanceEvent::TYPE_OUT, [
+                'method' => $method,
+                'occurred_at' => $attendance->check_out_at,
+                'latitude' => $position['latitude'],
+                'longitude' => $position['longitude'],
+                'accuracy' => $position['accuracy'],
+                'selfie' => $attendance->check_out_selfie,
+                'device_id' => ($proof['device'] ?? null)?->id,
             ]);
 
             $attendance->selfieRequests()->where('status', 'pending')->update(['status' => 'missed']);
