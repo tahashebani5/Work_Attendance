@@ -16,6 +16,7 @@ import '../services/notifications.dart';
 import '../services/push.dart';
 import '../services/retry.dart';
 import '../services/tracker.dart';
+import '../services/trusted_clock.dart';
 
 class AppState extends ChangeNotifier {
   AppState() {
@@ -93,6 +94,7 @@ class AppState extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       final response = await Api.instance.get('/me');
+      await _saveClock(response);
       profile = Profile.fromJson(response);
       offline = false;
     } on ApiException catch (e) {
@@ -147,6 +149,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Keep the signed server time with the phone's time-since-boot: it dates offline actions after a reboot.
+  Future<void> _saveClock(Object? response) async {
+    final clock = response is Map ? response['clock'] : null;
+    if (clock is! Map) return;
+    try {
+      await ClockAnchorStore.save(Map<String, dynamic>.from(clock));
+    } catch (e) {
+      debugPrint('Clock anchor not saved: $e');
+    }
+  }
+
   /// Fallback when push notifications are not set up: alert once per selfie request.
   void _maybeNotifySelfie(SelfieRequestInfo? selfie) {
     if (selfie == null || _notifiedSelfies.contains(selfie.id)) return;
@@ -195,7 +208,7 @@ class AppState extends ChangeNotifier {
   Future<String> checkIn(Position position, File? photo, {PhotoKind? kind, String? qrCode, void Function(int, int)? onRetry}) async {
     final requestId = const Uuid().v4();
     final proof = await _proof(qrCode);
-    await withRetry(
+    final response = await withRetry(
       () async => Api.instance.post('/attendance/check-in', data: FormData.fromMap({
         ...LocationHelper.toJson(position),
         ...proof,
@@ -204,6 +217,7 @@ class AppState extends ChangeNotifier {
       })),
       onRetry: onRetry,
     );
+    await _saveClock(response);
     await refresh();
     final today = profile?.today;
     return today != null && today.isLate ? tr('msgCheckedInLate', {'n': today.lateMinutes}) : tr('msgCheckedIn');
@@ -214,7 +228,7 @@ class AppState extends ChangeNotifier {
     await PingQueue.flush().catchError((Object _) {});
     final requestId = const Uuid().v4();
     final proof = await _proof(qrCode);
-    await withRetry(
+    final response = await withRetry(
       () async => Api.instance.post('/attendance/check-out', data: FormData.fromMap({
         ...LocationHelper.toJson(position),
         ...proof,
@@ -223,6 +237,7 @@ class AppState extends ChangeNotifier {
       })),
       onRetry: onRetry,
     );
+    await _saveClock(response);
     await refresh();
     return tr('msgCheckedOut');
   }
