@@ -70,6 +70,7 @@ class DashboardController extends Controller
                 'pending_requests' => EmployeeRequest::visibleTo($viewer)->where('status', EmployeeRequest::STATUS_PENDING)->count(),
                 'missed_selfies' => SelfieRequest::visibleTo($viewer)->whereDate('requested_at', $today)->where('status', 'missed')->count(),
                 'pending_devices' => $viewer->isAdmin() ? Device::where('is_approved', false)->count() : 0,
+                'missing_check_outs' => Attendance::visibleTo($viewer)->missingCheckOut()->count(),
                 'on_leave' => $rows->where('state', 'on_leave')->count(),
             ],
             'holiday' => $holidays->first(),
@@ -88,7 +89,7 @@ class DashboardController extends Controller
         $scheduled = $day['status'] === WorkCalendar::WORK;
 
         $state = match (true) {
-            $attendance && $attendance->check_out_at !== null => 'checked_out',
+            $attendance && ($attendance->check_out_at !== null || $attendance->check_out_missing) => 'checked_out',
             $attendance && $exit !== null => 'outside',
             $attendance && $attendance->signal_lost_at !== null => 'signal_lost',
             (bool) $attendance => 'inside',

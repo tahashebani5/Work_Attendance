@@ -16,6 +16,7 @@
             <select name="user_id"><option value="">{{ __('All employees') }}</option>
                 @foreach ($employees as $e)<option value="{{ $e->id }}" @selected(request('user_id') == $e->id)>{{ $e->name }}</option>@endforeach
             </select></label>
+        <label class="fl" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="missing" value="1" @checked(request()->boolean('missing'))> {{ __('Only check-outs to review') }}</label>
         <button class="b2" type="submit">{{ __('Show') }}</button>
         <button class="b2" type="submit" name="export" value="csv">CSV</button>
         <button class="b2" type="submit" name="export" value="xlsx">Excel</button>
@@ -55,7 +56,9 @@
                     <td class="end num">{{ $a->outside_minutes ?: '—' }}</td>
                     <td class="end num">{{ $a->area_exits_count ?: '—' }}</td>
                     <td class="end num" style="{{ $a->selfies_missed_count ? 'color:var(--red2);font-weight:600' : '' }}">{{ $a->selfies_missed_count ?: '—' }}</td>
-                    <td>@if ($a->status === 'late')<span class="pill o"><i></i>{{ __('Late :n m', ['n' => $a->late_minutes]) }}</span>@else<span class="pill g"><i></i>{{ __('On time') }}</span>@endif</td>
+                    <td>@if ($a->status === 'late')<span class="pill o"><i></i>{{ __('Late :n m', ['n' => $a->late_minutes]) }}</span>@else<span class="pill g"><i></i>{{ __('On time') }}</span>@endif
+                        @if ($a->check_out_missing)<span class="pill r"><i></i>{{ __('Check-out not recorded') }}</span>@endif
+                        @if ($a->early_leave_minutes)<span class="pill o"><i></i>{{ __('Left early') }} {{ __(':n min', ['n' => $a->early_leave_minutes]) }}</span>@endif</td>
                     <td class="end"><a class="b2 bs" href="{{ route('admin.reports.show', $a) }}">{{ __('Details') }}</a></td>
                 </tr>
             @empty

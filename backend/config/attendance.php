@@ -19,8 +19,8 @@ return [
     // No location ping for this long while checked in = "signal lost" flag.
     'signal_lost_minutes' => (int) env('ATTENDANCE_SIGNAL_LOST_MINUTES', 30),
 
-    // Open attendances are closed automatically this many minutes after the shift ends.
-    'auto_checkout_after_minutes' => 120,
+    // Open days are marked "check-out not recorded" (for admin review) this many minutes after the shift ends.
+    'missing_check_out_after_minutes' => 120,
 
     // How many minutes before the shift start an employee may check in.
     'early_check_in_minutes' => 60,

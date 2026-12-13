@@ -23,6 +23,7 @@ class AttendanceService
         private LocationTracker $tracker,
         private KioskCode $kiosk,
         private FaceMatcher $faces,
+        private PushNotifier $push,
     ) {}
 
     /**
@@ -122,6 +123,7 @@ class AttendanceService
                 'check_out_selfie' => $selfie ? $this->selfies->storePhoto($selfie, $user->id, 'checkout') : null,
                 'worked_minutes' => (int) $attendance->check_in_at->diffInMinutes(now()),
                 'overtime_minutes' => $this->overtimeMinutes($attendance->shift, $attendance->work_date, now()),
+                'early_leave_minutes' => $this->earlyLeaveMinutes($attendance->shift, $attendance->work_date, now()),
                 'next_selfie_at' => null,
             ]);
 
@@ -141,22 +143,31 @@ class AttendanceService
         });
     }
 
-    /** Close an attendance that the employee forgot to check out of. */
-    public function autoCheckOut(Attendance $attendance): void
+    /**
+     * The employee forgot to check out: the day is marked "check-out not recorded" and sent to admin
+     * review (proposal section 4). No check-out time is invented; an admin or a correction sets it.
+     */
+    public function markMissingCheckOut(Attendance $attendance): void
     {
         $end = $attendance->shift?->endsAt(CarbonImmutable::parse($attendance->work_date)) ?? now();
 
         $this->tracker->closeOngoingExit($attendance, $end);
 
         $attendance->update([
-            'check_out_at' => $end,
-            'auto_checked_out' => true,
-            'worked_minutes' => (int) $attendance->check_in_at->diffInMinutes($end),
-            'overtime_minutes' => 0,
+            'check_out_missing' => true,
             'next_selfie_at' => null,
         ]);
 
         $attendance->selfieRequests()->where('status', 'pending')->update(['status' => 'missed']);
+
+        $employee = $attendance->user;
+        $date = $attendance->work_date->toDateString();
+        User::where('role', User::ROLE_ADMIN)->where('is_active', true)->get()
+            ->merge($employee->managers())
+            ->unique('id')
+            ->each(fn (User $reviewer) => $this->push->toUser($reviewer, "{$employee->name} did not check out",
+                "Check-out not recorded on {$date}. Please review the day.",
+                ['type' => 'missing_check_out', 'employee' => $employee->name, 'date' => $date, 'attendance_id' => $attendance->id]));
     }
 
     /**
@@ -193,6 +204,8 @@ class AttendanceService
             'late_minutes' => $late,
             'worked_minutes' => $checkOut ? (int) CarbonImmutable::parse($checkIn)->diffInMinutes($checkOut) : null,
             'overtime_minutes' => $checkOut ? $this->overtimeMinutes($shift, $date, $checkOut) : 0,
+            'early_leave_minutes' => $checkOut ? $this->earlyLeaveMinutes($shift, $date, CarbonImmutable::parse($checkOut)) : 0,
+            'check_out_missing' => $checkOut ? false : (bool) $attendance?->check_out_missing,
             'auto_checked_out' => false,
             'corrected' => true,
             'next_selfie_at' => $checkOut ? null : $attendance?->next_selfie_at,
@@ -276,6 +289,18 @@ class AttendanceService
         $extra = $checkOut->gt($end) ? (int) $end->diffInMinutes($checkOut) : 0;
 
         return $extra >= config('attendance.overtime_min_minutes') ? $extra : 0;
+    }
+
+    /** Minutes the check-out came before the scheduled end of the shift (no grace), else 0. */
+    public function earlyLeaveMinutes(?Shift $shift, CarbonInterface $day, CarbonInterface $checkOut): int
+    {
+        if (! $shift) {
+            return 0;
+        }
+
+        $end = $shift->endsAt(CarbonImmutable::parse($day->toDateString()));
+
+        return $checkOut->lt($end) ? (int) $checkOut->diffInMinutes($end) : 0;
     }
 
     /** @return array{0: WorkLocation, 1: Shift} */

@@ -516,5 +516,12 @@
     "No events recorded.": "لا توجد عمليات مسجلة.",
     "Location + photo": "الموقع + صورة",
     "On behalf": "تسجيل بالنيابة",
-    "Automatic": "تلقائي"
+    "Automatic": "تلقائي",
+    "Check-out not recorded": "انصراف غير مسجل",
+    "Left early": "انصراف مبكر",
+    "Only check-outs to review": "الانصرافات التي تحتاج مراجعة فقط",
+    "Check-outs to review": "انصرافات تحتاج مراجعة",
+    "Early leave (min)": "الانصراف المبكر (د)",
+    "Check-out missing": "انصراف غير مسجل",
+    "Check-outs not recorded": "انصرافات غير مسجلة"
 }

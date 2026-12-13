@@ -60,6 +60,11 @@
         <span class="v" style="color:var(--primary2)">{{ $stats['pending_devices'] }}</span>
         <span class="go">{{ __('Approve') }} →</span>
     </a>
+    <a class="kpi" href="{{ route('admin.reports.index', ['missing' => 1, 'from' => now()->subYear()->toDateString()]) }}">
+        <span class="k">{{ __('Check-outs to review') }}</span>
+        <span class="v" style="color:var(--red2)">{{ $stats['missing_check_outs'] }}</span>
+        <span class="go">{{ __('Review now') }} →</span>
+    </a>
 </section>
 
 @if ($escalated->isNotEmpty())

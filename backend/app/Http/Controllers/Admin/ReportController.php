@@ -28,6 +28,7 @@ class ReportController extends Controller
             ])
             ->whereBetween('work_date', [$from, $to])
             ->when($request->filled('user_id'), fn ($q) => $q->where('user_id', $request->user_id))
+            ->when($request->boolean('missing'), fn ($q) => $q->missingCheckOut())
             ->orderByDesc('work_date')
             ->orderBy('user_id');
 
@@ -81,7 +82,7 @@ class ReportController extends Controller
             $format,
             $basename,
             __('Attendance report'),
-            array_map('__', ['Date', 'Employee', 'Code', 'Work area', 'Check-in', 'Check-out', 'Status', 'Late min.', 'Hours', 'Overtime h', 'Min. outside', 'Exits', 'Selfies sent', 'Missed selfies', 'Auto check-out']),
+            array_map('__', ['Date', 'Employee', 'Code', 'Work area', 'Check-in', 'Check-out', 'Status', 'Late min.', 'Hours', 'Overtime h', 'Min. outside', 'Exits', 'Selfies sent', 'Missed selfies', 'Auto check-out', 'Early leave (min)', 'Check-out missing']),
             $rows->map(fn ($a) => [
                 $a->work_date->toDateString(),
                 $a->user?->name,
@@ -98,6 +99,8 @@ class ReportController extends Controller
                 $a->selfies_taken_count,
                 $a->selfies_missed_count,
                 $a->auto_checked_out ? __('Yes') : __('No'),
+                $a->early_leave_minutes,
+                $a->check_out_missing ? __('Yes') : __('No'),
             ])->all(),
             $from.' – '.$to,
         );

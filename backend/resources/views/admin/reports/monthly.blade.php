@@ -27,7 +27,7 @@
             <thead><tr>
                 <th>{{ __('Employee') }}</th><th class="num">{{ __('Work days') }}</th><th class="num">{{ __('Present') }}</th><th class="num">{{ __('Late') }}</th>
                 <th class="num">{{ __('Absent') }}</th><th class="num">{{ __('Leave') }}</th><th class="num">{{ __('Holidays') }}</th>
-                <th class="num">{{ __('Hours') }}</th><th class="num">{{ __('Overtime') }}</th><th class="num">{{ __('Min. outside') }}</th><th class="num">{{ __('Missed selfies') }}</th><th class="num">{{ __('Attendance') }}</th><th class="end"></th>
+                <th class="num">{{ __('Hours') }}</th><th class="num">{{ __('Overtime') }}</th><th class="num">{{ __('Early leave (min)') }}</th><th class="num">{{ __('Check-outs not recorded') }}</th><th class="num">{{ __('Min. outside') }}</th><th class="num">{{ __('Missed selfies') }}</th><th class="num">{{ __('Attendance') }}</th><th class="end"></th>
             </tr></thead>
             <tbody>
             @forelse ($rows as $r)
@@ -42,13 +42,15 @@
                     <td class="num">{{ $t['holidays'] }}</td>
                     <td class="num">{{ round($t['worked_minutes'] / 60, 1) }}</td>
                     <td class="num">{{ $t['overtime_minutes'] ? round($t['overtime_minutes'] / 60, 1) : '—' }}</td>
+                    <td class="num">{{ $t['early_leave_minutes'] ?: '—' }}</td>
+                    <td class="num" style="{{ $t['missing_check_outs'] ? 'color:var(--red2);font-weight:600' : '' }}">{{ $t['missing_check_outs'] ?: '—' }}</td>
                     <td class="num">{{ $t['outside_minutes'] }}</td>
                     <td class="num">{{ $t['selfies_missed'] }}</td>
                     <td class="num">{{ $t['attendance_rate'] !== null ? $t['attendance_rate'].'%' : '—' }}</td>
                     <td class="end"><a class="b2 bs" href="{{ route('admin.reports.index', ['user_id' => $r['user']->id, 'from' => $month->startOfMonth()->toDateString(), 'to' => $month->endOfMonth()->toDateString()]) }}">{{ __('Days') }}</a></td>
                 </tr>
             @empty
-                <tr><td colspan="13" class="muted">{{ __('No employees.') }}</td></tr>
+                <tr><td colspan="15" class="muted">{{ __('No employees.') }}</td></tr>
             @endforelse
             </tbody>
         </table>

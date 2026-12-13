@@ -34,7 +34,7 @@ class MonthlySummary
 
         $days = [];
         $t = array_fill_keys(['scheduled', 'present', 'late_days', 'late_minutes', 'absent', 'leave_days', 'holidays',
-            'worked_minutes', 'overtime_minutes', 'outside_minutes', 'selfies_missed', 'exits', 'on_time_streak'], 0);
+            'worked_minutes', 'overtime_minutes', 'early_leave_minutes', 'missing_check_outs', 'outside_minutes', 'selfies_missed', 'exits', 'on_time_streak'], 0);
         $streak = 0;
 
         foreach ($this->calendar->days($user, $from, $to) as $date => $info) {
@@ -64,6 +64,8 @@ class MonthlySummary
                 $t['late_minutes'] += $a->late_minutes;
                 $t['worked_minutes'] += (int) $a->worked_minutes;
                 $t['overtime_minutes'] += (int) $a->overtime_minutes;
+                $t['early_leave_minutes'] += (int) $a->early_leave_minutes;
+                $t['missing_check_outs'] += $a->check_out_missing ? 1 : 0;
                 $t['outside_minutes'] += $a->outside_minutes;
                 $t['selfies_missed'] += $a->selfies_missed;
                 $t['exits'] += $a->exits;

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schedule;
 // or a cron / Windows Task Scheduler entry for `php artisan schedule:run` (production).
 Schedule::command('attendance:selfies')->everyMinute()->withoutOverlapping();
 Schedule::command('attendance:exits')->everyMinute()->withoutOverlapping();
-Schedule::command('attendance:auto-checkout')->everyFifteenMinutes();
+Schedule::command('attendance:missing-checkouts')->everyFifteenMinutes();
 Schedule::command('audit:verify')->daily();
 Schedule::command('attendance:reminders')->everyFiveMinutes()->withoutOverlapping();
 
