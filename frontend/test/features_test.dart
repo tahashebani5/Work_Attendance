@@ -39,6 +39,29 @@ void main() {
     expect(old.onBehalf, isFalse);
   });
 
+  Map<String, dynamic> meJson(Map<String, dynamic> settings) => {
+        'user': {'name': 'A'},
+        'settings': {'tracking_enabled': true, 'ping_interval_minutes': 10, ...settings},
+        'shift': {'name': 'Day', 'start_time': '08:00', 'end_time': '16:00', 'grace_minutes': 15, 'works_today': true,
+          'check_in_opens_at': '2026-12-14T07:30:00+02:00'},
+      };
+
+  test('profile reads the photo rule, mode and offline from the API', () {
+    final office = Profile.fromJson(meJson({'check_in_photo': 'office', 'attendance_mode': 'auto', 'offline_check_in': true}));
+    expect(office.checkInPhoto, PhotoKind.office);
+    expect(office.attendanceMode, 'auto');
+    expect(office.offlineAllowed, isTrue);
+    expect(office.shift!.checkInOpensAt, DateTime.parse('2026-12-14T07:30:00+02:00').toLocal());
+
+    expect(Profile.fromJson(meJson({'check_in_photo': null})).checkInPhoto, isNull);
+
+    // An older server sends none of these: selfie, button mode, no offline.
+    final old = Profile.fromJson(meJson({}));
+    expect(old.checkInPhoto, PhotoKind.selfie);
+    expect(old.attendanceMode, 'manual');
+    expect(old.offlineAllowed, isFalse);
+  });
+
   test('new day-state labels exist in both languages', () {
     for (final lang in ['en', 'ar']) {
       L10n.instance.lang = lang;

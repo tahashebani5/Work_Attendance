@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:uuid/uuid.dart';
 
 import '../config.dart';
 import '../i18n.dart';
@@ -13,6 +14,7 @@ import '../services/device_security.dart';
 import '../services/location.dart';
 import '../services/notifications.dart';
 import '../services/push.dart';
+import '../services/retry.dart';
 import '../services/tracker.dart';
 
 class AppState extends ChangeNotifier {
@@ -188,25 +190,39 @@ class AppState extends ChangeNotifier {
     };
   }
 
-  Future<String> checkIn(Position position, File selfie, {String? qrCode}) async {
-    await Api.instance.post('/attendance/check-in', data: FormData.fromMap({
-      ...LocationHelper.toJson(position),
-      ...await _proof(qrCode),
-      'selfie': await MultipartFile.fromFile(selfie.path, filename: 'selfie.jpg'),
-    }));
+  /// [photo] follows the admin's photo rule (null = no photo). On a weak connection the call is retried
+  /// with the same request id, so the server records it once even if an earlier try got through.
+  Future<String> checkIn(Position position, File? photo, {PhotoKind? kind, String? qrCode, void Function(int, int)? onRetry}) async {
+    final requestId = const Uuid().v4();
+    final proof = await _proof(qrCode);
+    await withRetry(
+      () async => Api.instance.post('/attendance/check-in', data: FormData.fromMap({
+        ...LocationHelper.toJson(position),
+        ...proof,
+        'client_request_id': requestId,
+        if (photo != null) 'selfie': await MultipartFile.fromFile(photo.path, filename: kind == PhotoKind.office ? 'office.jpg' : 'selfie.jpg'),
+      })),
+      onRetry: onRetry,
+    );
     await refresh();
     final today = profile?.today;
     return today != null && today.isLate ? tr('msgCheckedInLate', {'n': today.lateMinutes}) : tr('msgCheckedIn');
   }
 
-  Future<String> checkOut(Position position, File? selfie, {String? qrCode}) async {
+  Future<String> checkOut(Position position, File? photo, {PhotoKind? kind, String? qrCode, void Function(int, int)? onRetry}) async {
     // Reports saved while offline go first, so the day's exits are complete.
     await PingQueue.flush().catchError((Object _) {});
-    await Api.instance.post('/attendance/check-out', data: FormData.fromMap({
-      ...LocationHelper.toJson(position),
-      ...await _proof(qrCode),
-      if (selfie != null) 'selfie': await MultipartFile.fromFile(selfie.path, filename: 'selfie.jpg'),
-    }));
+    final requestId = const Uuid().v4();
+    final proof = await _proof(qrCode);
+    await withRetry(
+      () async => Api.instance.post('/attendance/check-out', data: FormData.fromMap({
+        ...LocationHelper.toJson(position),
+        ...proof,
+        'client_request_id': requestId,
+        if (photo != null) 'selfie': await MultipartFile.fromFile(photo.path, filename: kind == PhotoKind.office ? 'office.jpg' : 'selfie.jpg'),
+      })),
+      onRetry: onRetry,
+    );
     await refresh();
     return tr('msgCheckedOut');
   }

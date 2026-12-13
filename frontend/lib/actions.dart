@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import 'i18n.dart';
+import 'models.dart';
 import 'screens/exit_reason_screen.dart';
 import 'screens/qr_scan_screen.dart';
 import 'screens/selfie_screen.dart';
@@ -65,8 +66,21 @@ class AppActions {
     }
   }
 
-  static Future<SelfieResult?> _takeSelfie(BuildContext context, String title, {DateTime? dueAt}) =>
-      Navigator.of(context).push<SelfieResult>(MaterialPageRoute(builder: (_) => SelfieScreen(title: title, dueAt: dueAt)));
+  static Future<SelfieResult?> _takeSelfie(BuildContext context, String title, {DateTime? dueAt, PhotoKind kind = PhotoKind.selfie}) =>
+      Navigator.of(context).push<SelfieResult>(MaterialPageRoute(builder: (_) => SelfieScreen(title: title, dueAt: dueAt, kind: kind)));
+
+  /// The check-in/out photo the admin asks for. Returns false when the employee closed the camera.
+  static Future<(bool, SelfieResult?)> _attendancePhoto(BuildContext context, PhotoKind? kind, String selfieTitle) async {
+    if (kind == null) return (true, null);
+    final title = kind == PhotoKind.office ? tr('officePhotoTitle') : selfieTitle;
+    final result = await _takeSelfie(context, title, kind: kind);
+    return (result != null, result);
+  }
+
+  /// Shows "Weak connection, trying again (n/total)…" while a call is retried.
+  static void Function(int, int) _retryNotice(BuildContext context) => (attempt, total) {
+        if (context.mounted) _snack(context, tr('weakConnectionRetry', {'n': attempt, 'total': total}));
+      };
 
   /// [withQr]: scan the kiosk code at the entrance first; then GPS distance is not needed.
   static Future<void> checkIn(BuildContext context, {bool withQr = false}) => _run(context, () async {
@@ -78,9 +92,10 @@ class AppActions {
         }
         final position = await state.positionForAttendance(skipAreaCheck: code != null);
         if (!context.mounted) return null;
-        final selfie = await _takeSelfie(context, tr('checkInSelfie'));
-        if (selfie == null) return null;
-        return state.checkIn(position, selfie.file, qrCode: code);
+        final kind = state.profile?.checkInPhoto;
+        final (taken, photo) = await _attendancePhoto(context, kind, tr('checkInSelfie'));
+        if (!taken || !context.mounted) return null;
+        return state.checkIn(position, photo?.file, kind: kind, qrCode: code, onRetry: _retryNotice(context));
       });
 
   static Future<void> checkOut(BuildContext context) => _run(context, () async {
@@ -103,9 +118,10 @@ class AppActions {
         final state = context.read<AppState>();
         final position = await state.positionForAttendance();
         if (!context.mounted) return null;
-        final selfie = await _takeSelfie(context, tr('checkOutSelfie'));
-        if (selfie == null) return null;
-        return state.checkOut(position, selfie.file);
+        final kind = state.profile?.checkInPhoto;
+        final (taken, photo) = await _attendancePhoto(context, kind, tr('checkOutSelfie'));
+        if (!taken || !context.mounted) return null;
+        return state.checkOut(position, photo?.file, kind: kind, onRetry: _retryNotice(context));
       });
 
   static Future<void> periodicSelfie(BuildContext context) => _run(context, () async {

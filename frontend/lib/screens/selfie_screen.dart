@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import '../i18n.dart';
+import '../models.dart';
 import '../theme.dart';
 
 class SelfieResult {
@@ -17,13 +18,16 @@ class SelfieResult {
   final bool livenessPassed;
 }
 
-/// Front camera only (no gallery). Two steps:
+/// Camera only (no gallery).
+/// A selfie uses the front camera and two steps:
 ///   1. Look at the camera  → exactly one face must be found.
 ///   2. Smile                → simple liveness check (a printed photo can't change its expression).
+/// An office photo uses the back camera and one shot, with no face check.
 class SelfieScreen extends StatefulWidget {
-  const SelfieScreen({super.key, required this.title, this.dueAt});
+  const SelfieScreen({super.key, required this.title, this.dueAt, this.kind = PhotoKind.selfie});
 
   final String title;
+  final PhotoKind kind;
 
   /// Deadline of a periodic selfie request (shows a countdown).
   final DateTime? dueAt;
@@ -60,9 +64,11 @@ class _SelfieScreenState extends State<SelfieScreen> {
   Future<void> _initCamera() async {
     try {
       final cameras = await availableCameras();
-      final front = cameras.where((c) => c.lensDirection == CameraLensDirection.front).toList();
+      final office = widget.kind == PhotoKind.office;
+      final lens = office ? CameraLensDirection.back : CameraLensDirection.front;
+      final front = cameras.where((c) => c.lensDirection == lens).toList();
       if (front.isEmpty) {
-        setState(() => _error = tr('noFrontCamera'));
+        setState(() => _error = tr(office ? 'noBackCamera' : 'noFrontCamera'));
         return;
       }
       final controller = CameraController(front.first, ResolutionPreset.medium, enableAudio: false);
@@ -109,6 +115,12 @@ class _SelfieScreenState extends State<SelfieScreen> {
       return;
     }
     final file = File(shot.path);
+
+    // An office photo has no face to check.
+    if (widget.kind == PhotoKind.office) {
+      if (mounted) _finish(file, false);
+      return;
+    }
 
     // 2) Check the face. If face detection itself is not working on this phone,
     //    don't block the employee: send the photo, marked "no smile check".
@@ -192,12 +204,13 @@ class _SelfieScreenState extends State<SelfieScreen> {
                   ),
                 ),
 
-              // Dark overlay with an oval hole and a dashed white outline.
-              IgnorePointer(
-                child: CustomPaint(
-                  painter: _OvalGuidePainter(rect: Rect.fromLTWH((size.width - ovalW) / 2, ovalTop, ovalW, ovalH)),
+              // Dark overlay with an oval hole and a dashed white outline (selfies only).
+              if (!_office)
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: _OvalGuidePainter(rect: Rect.fromLTWH((size.width - ovalW) / 2, ovalTop, ovalW, ovalH)),
+                  ),
                 ),
-              ),
 
               SafeArea(
                 child: Column(children: [
@@ -217,16 +230,20 @@ class _SelfieScreenState extends State<SelfieScreen> {
                     ]),
                   ),
                   const SizedBox(height: 16),
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    _dot(true),
-                    const SizedBox(width: 6),
-                    _dot(_step == 1),
-                  ]),
-                  const SizedBox(height: 10),
-                  Text(tr('step', {'n': _step + 1}), style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 14, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  Text(_step == 0 ? tr('lookAtCamera') : tr('nowSmile'),
-                      style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+                  if (_office)
+                    Text(widget.title, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700))
+                  else ...[
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      _dot(true),
+                      const SizedBox(width: 6),
+                      _dot(_step == 1),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text(tr('step', {'n': _step + 1}), style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 14, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Text(_step == 0 ? tr('lookAtCamera') : tr('nowSmile'),
+                        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+                  ],
                   const Spacer(),
                   if (_hint != null)
                     Padding(
@@ -267,7 +284,7 @@ class _SelfieScreenState extends State<SelfieScreen> {
                   else
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 40),
-                      child: Text(tr('photoPrivacy'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13)),
+                      child: Text(tr(_office ? 'officePhotoHint' : 'photoPrivacy'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13)),
                     ),
                   const SizedBox(height: 32),
                 ]),
@@ -275,6 +292,8 @@ class _SelfieScreenState extends State<SelfieScreen> {
             ]),
     );
   }
+
+  bool get _office => widget.kind == PhotoKind.office;
 
   Widget _dot(bool on) => Container(
         width: 28,

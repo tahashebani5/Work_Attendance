@@ -1,3 +1,6 @@
+/// What the check-in photo shows: the employee's face, or the office (back camera, no face check).
+enum PhotoKind { selfie, office }
+
 DateTime? _date(dynamic v) => v == null ? null : DateTime.parse(v as String).toLocal();
 double _double(dynamic v) => (v as num).toDouble();
 int _int(dynamic v, [int fallback = 0]) => v == null ? fallback : (v as num).toInt();
@@ -43,7 +46,7 @@ class WorkArea {
 }
 
 class ShiftInfo {
-  ShiftInfo({required this.name, required this.startTime, required this.endTime, required this.graceMinutes, required this.worksToday});
+  ShiftInfo({required this.name, required this.startTime, required this.endTime, required this.graceMinutes, required this.worksToday, this.checkInOpensAt});
 
   final String name;
   final String startTime;
@@ -51,12 +54,16 @@ class ShiftInfo {
   final int graceMinutes;
   final bool worksToday;
 
+  /// The earliest moment check-in is accepted today (shift start minus the early window).
+  final DateTime? checkInOpensAt;
+
   factory ShiftInfo.fromJson(Map<String, dynamic> j) => ShiftInfo(
         name: j['name'] as String,
         startTime: j['start_time'] as String,
         endTime: j['end_time'] as String,
         graceMinutes: _int(j['grace_minutes']),
         worksToday: j['works_today'] == true,
+        checkInOpensAt: _date(j['check_in_opens_at']),
       );
 }
 
@@ -187,6 +194,9 @@ class Profile {
     this.awayType,
     this.awayUntil,
     this.isManager = false,
+    this.attendanceMode = 'manual',
+    this.checkInPhoto = PhotoKind.selfie,
+    this.offlineAllowed = false,
   });
 
   final String name;
@@ -212,6 +222,15 @@ class Profile {
   final String? awayType;
   final String? awayUntil;
   final bool isManager;
+
+  /// manual (the employee presses the button) | auto (checked in on arrival).
+  final String attendanceMode;
+
+  /// The photo taken at check-in; null = no photo.
+  final PhotoKind? checkInPhoto;
+
+  /// The admin allows check-in without internet (saved on the phone, sent later).
+  final bool offlineAllowed;
 
   bool get onFieldWork => awayType == 'field_work';
 
@@ -241,6 +260,12 @@ class Profile {
       awayType: (j['away_allowed'] as Map?)?['type'] as String?,
       awayUntil: (j['away_allowed'] as Map?)?['until'] as String?,
       isManager: j['is_manager'] == true,
+      attendanceMode: settings['attendance_mode'] as String? ?? 'manual',
+      // Older servers don't send the rule: they always wanted a selfie.
+      checkInPhoto: !settings.containsKey('check_in_photo')
+          ? PhotoKind.selfie
+          : switch (settings['check_in_photo']) { 'office' => PhotoKind.office, 'selfie' => PhotoKind.selfie, _ => null },
+      offlineAllowed: settings['offline_check_in'] == true,
     );
   }
 }
