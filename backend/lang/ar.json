@@ -605,5 +605,6 @@
     "There is no open day for this check-out.": "لا يوجد يوم مفتوح لهذا الانصراف.",
     "Offline items to review": "تسجيلات دون اتصال تحتاج مراجعة",
     "synced :t": "أُرسل :t",
-    "Recorded on the phone without internet and sent later": "سُجّل على الهاتف دون إنترنت وأُرسل لاحقاً"
+    "Recorded on the phone without internet and sent later": "سُجّل على الهاتف دون إنترنت وأُرسل لاحقاً",
+    "Sent as an automatic check-in (no photo), but automatic mode was off": "أُرسل كتسجيل حضور تلقائي (بدون صورة)، لكن الوضع التلقائي كان متوقفاً"
 }

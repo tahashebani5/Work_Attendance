@@ -32,7 +32,7 @@ class OfflineSyncService
     ) {}
 
     /**
-     * @param  array{client_request_id: string, type: string, method?: string|null, latitude: float, longitude: float, accuracy: float|null, is_mocked: bool, photo_kind?: string|null, clock: array}  $data
+     * @param  array{client_request_id: string, type: string, method?: string|null, latitude: float, longitude: float, accuracy: float|null, is_mocked: bool, clock: array}  $data
      */
     public function sync(User $user, ?Device $device, array $data, ?UploadedFile $photo, CarbonImmutable $receivedAt): OfflineSubmission
     {
@@ -54,7 +54,8 @@ class OfflineSyncService
                     'method' => ($data['method'] ?? null) === 'auto' ? 'auto' : 'gps',
                     'position' => $position,
                     'photo' => $photo ? $this->selfies->storePhoto($photo, $user->id, 'offline') : null,
-                    'photo_kind' => $photo ? ($data['photo_kind'] ?? $user->checkInPhotoKind()) : null,
+                    // The server decides, as online: an "office" label would skip the face check of a selfie.
+                    'photo_kind' => $photo ? $user->checkInPhotoKind() : null,
                     'clock' => $data['clock'],
                     'resolved_at' => $time['at'],
                     'time_source' => $time['source'],
@@ -153,6 +154,10 @@ class OfflineSyncService
         $flags = $s->flags;
         if (! Setting::offlineAllowed()) {
             $flags[] = 'offline_disabled';
+        }
+        // An automatic check-in takes no photo: outside automatic mode it would skip the photo rule.
+        if ($s->method === 'auto' && Setting::attendanceMode() !== 'auto') {
+            $flags[] = 'auto_mode_off';
         }
         if ($s->resolved_at && $this->conflicts($s, $user, CarbonImmutable::parse($s->resolved_at))) {
             $flags[] = 'conflict';

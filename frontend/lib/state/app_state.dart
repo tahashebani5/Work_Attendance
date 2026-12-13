@@ -123,8 +123,9 @@ class AppState extends ChangeNotifier {
       if (e.isAuthProblem && profile != null) await _clearSession();
       rethrow;
     }
-    _syncTracker();
+    // The watcher first: on Android both share one location stream, so it must stop before tracking starts.
     unawaited(syncAutoCheckIn());
+    _syncTracker();
     _maybeNotifySelfie(profile?.pendingSelfie);
     notifyListeners();
   }
@@ -494,8 +495,10 @@ class AppState extends ChangeNotifier {
   Future<void> syncAutoCheckIn() async {
     final p = profile;
     final applies = p != null && autoCheckInApplies(p, dayState);
-    final needsPermission = applies && !await LocationHelper.hasAlwaysPermission().catchError((Object _) => false);
     final before = (autoWatching, autoNeedsPermission);
+    // Stop at once, before any wait (see refresh).
+    if (!applies) _stopArrival();
+    final needsPermission = applies && !await LocationHelper.hasAlwaysPermission().catchError((Object _) => false);
     if (!applies || needsPermission) {
       _stopArrival();
     } else if (!autoWatching) {

@@ -42,7 +42,6 @@ class OfflineSyncController extends ApiController
             'client_request_id' => $request->input('client_request_id'),
             'type' => $request->input('type'),
             'method' => $request->input('method'),
-            'photo_kind' => $request->input('photo_kind'),
             'latitude' => $position['latitude'],
             'longitude' => $position['longitude'],
             'accuracy' => $position['accuracy'],

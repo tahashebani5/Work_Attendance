@@ -16,7 +16,7 @@ class OfflineSubmission extends Model
     public const STATUS_REJECTED = 'rejected';
 
     /** Flags that send the item to an admin instead of applying it. */
-    public const BLOCKING = ['time_unverified', 'time_out_of_range', 'clock_mismatch', 'anchor_invalid', 'gps_time_mismatch', 'offline_disabled', 'conflict'];
+    public const BLOCKING = ['time_unverified', 'time_out_of_range', 'clock_mismatch', 'anchor_invalid', 'gps_time_mismatch', 'offline_disabled', 'auto_mode_off', 'conflict'];
 
     protected $fillable = [
         'user_id', 'device_id', 'client_request_id', 'type', 'method', 'position', 'photo', 'photo_kind', 'clock',

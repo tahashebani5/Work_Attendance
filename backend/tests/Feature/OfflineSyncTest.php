@@ -217,6 +217,33 @@ class OfflineSyncTest extends TestCase
             ->assertSee(route('admin.offline.index'), false);
     }
 
+    public function test_auto_method_in_manual_mode_does_not_skip_the_photo(): void
+    {
+        $this->offline('check_in', '08:05', '10:00', ['photo' => null, 'method' => 'auto'])->assertOk()
+            ->assertJsonPath('status', 'pending_review');
+
+        $this->assertContains('auto_mode_off', OfflineSubmission::sole()->flags);
+        $this->assertSame(0, Attendance::count());
+    }
+
+    public function test_auto_method_applies_in_auto_mode_without_photo(): void
+    {
+        Setting::put(Setting::ATTENDANCE_MODE, 'auto', 'Field office uses automatic check-in');
+
+        $this->offline('check_in', '08:05', '10:00', ['photo' => null, 'method' => 'auto'])->assertOk()
+            ->assertJsonPath('status', 'applied');
+        $this->assertSame('auto', AttendanceEvent::sole()->method);
+    }
+
+    public function test_photo_kind_comes_from_the_server_not_the_phone(): void
+    {
+        // The employee must take a selfie: calling it an office photo would skip the face check.
+        $this->offline('check_in', '08:05', '10:00', ['photo_kind' => 'office'])->assertOk()->assertJsonPath('status', 'applied');
+
+        $this->assertSame('selfie', OfflineSubmission::sole()->photo_kind);
+        $this->assertSame('selfie', Attendance::sole()->check_in_photo_kind);
+    }
+
     public function test_manager_cannot_review(): void
     {
         $this->offline('check_in', '08:05', '10:00', ['sync_boot_id' => '8'])->assertOk();

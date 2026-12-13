@@ -9,6 +9,7 @@
         'anchor_invalid' => __('The saved server time was not genuine'),
         'gps_time_mismatch' => __('GPS time differs by :n min', ['n' => (int) round(abs($s->gps_offset_seconds) / 60)]),
         'offline_disabled' => __('Offline check-in was turned off when it arrived'),
+        'auto_mode_off' => __('Sent as an automatic check-in (no photo), but automatic mode was off'),
         'conflict' => __('Does not fit the day\'s records (already checked in, or no open day)'),
         default => $flag,
     };
