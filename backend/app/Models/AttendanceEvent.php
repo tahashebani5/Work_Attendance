@@ -21,13 +21,14 @@ class AttendanceEvent extends Model
 
     protected $fillable = [
         'attendance_id', 'user_id', 'type', 'method', 'occurred_at', 'latitude', 'longitude', 'accuracy',
-        'selfie', 'device_id', 'actor_id', 'reason', 'supersedes_id',
+        'selfie', 'photo_kind', 'device_id', 'actor_id', 'reason', 'supersedes_id', 'client_request_id', 'offline',
     ];
 
     protected function casts(): array
     {
         return [
             'occurred_at' => 'datetime',
+            'offline' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
         ];

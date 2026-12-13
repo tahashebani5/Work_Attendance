@@ -6,6 +6,8 @@ use App\Http\Resources\AreaExitResource;
 use App\Http\Resources\AttendanceResource;
 use App\Http\Resources\SelfieRequestResource;
 use App\Models\AreaExit;
+use App\Models\Setting;
+use App\Support\ServerClock;
 use App\Models\EmployeeRequest;
 use App\Models\SelfieRequest;
 use App\Services\WorkCalendar;
@@ -64,6 +66,7 @@ class ProfileController extends ApiController
                 'works_today' => $shift->worksOn($today),
                 'starts_at' => $shift->startsAt($today)->toIso8601String(),
                 'ends_at' => $shift->endsAt($today)->toIso8601String(),
+                'check_in_opens_at' => $shift->startsAt($today)->subMinutes(config('attendance.early_check_in_minutes'))->toIso8601String(),
             ] : null,
             'today' => $attendance ? new AttendanceResource($attendance) : null,
             'open_exit' => ($exit = $user->areaExits()->where('status', AreaExit::STATUS_OPEN)->latest('exited_at')->first())
@@ -76,8 +79,13 @@ class ProfileController extends ApiController
                 'selfie_interval_minutes' => $policy?->interval_minutes,
                 'ping_interval_minutes' => config('attendance.ping_interval_minutes'),
                 'max_gps_accuracy' => config('attendance.max_gps_accuracy'),
+                'attendance_mode' => Setting::attendanceMode(),
+                'check_in_photo' => $user->checkInPhotoRule(), // null (no photo) | selfie | office
+                'offline_check_in' => Setting::offlineAllowed(),
             ],
             'server_time' => now()->toIso8601String(),
+            // Signed server time: the app keeps it with its time-since-boot to date offline actions.
+            'clock' => ServerClock::stamp($user),
         ]);
     }
 }

@@ -59,6 +59,12 @@ class User extends Authenticatable
             return null;
         }
 
+        return $this->checkInPhotoKind();
+    }
+
+    /** Selfie or office photo: the employee's override, else the system setting. */
+    public function checkInPhotoKind(): string
+    {
         return $this->check_in_photo_kind ?? Setting::get(Setting::CHECK_IN_PHOTO_KIND);
     }
 
