@@ -16,6 +16,42 @@ AppNotification _n(String type, Map<String, dynamic> data) => AppNotification(
 void main() {
   tearDown(() => L10n.instance.lang = 'en');
 
+  Map<String, dynamic> dayJson([Map<String, dynamic> extra = const {}]) => {
+        'id': 1, 'work_date': '2026-12-14', 'check_in_at': '2026-12-14T08:05:00+02:00', 'check_out_at': null,
+        'status': 'on_time', 'late_minutes': 0, 'worked_minutes': null, 'outside_minutes': 0,
+        'is_open': false, 'auto_checked_out': false, ...extra,
+      };
+
+  test('day reads missing check-out, early leave and on-behalf from the API', () {
+    final d = AttendanceDay.fromJson(dayJson({
+      'check_out_missing': true, 'early_leave_minutes': 25, 'check_in_method': 'on_behalf', 'check_out_method': 'on_behalf',
+    }));
+    expect(d.checkOutMissing, isTrue);
+    expect(d.earlyLeaveMinutes, 25);
+    expect(d.checkInMethod, 'on_behalf');
+    expect(d.checkOutMethod, 'on_behalf');
+    expect(d.onBehalf, isTrue);
+
+    final old = AttendanceDay.fromJson(dayJson());
+    expect(old.checkOutMissing, isFalse);
+    expect(old.earlyLeaveMinutes, 0);
+    expect(old.checkOutMethod, isNull);
+    expect(old.onBehalf, isFalse);
+  });
+
+  test('new day-state labels exist in both languages', () {
+    for (final lang in ['en', 'ar']) {
+      L10n.instance.lang = lang;
+      for (final key in ['checkOutMissing', 'leftEarly', 'onBehalf']) {
+        expect(tr(key), isNot(key), reason: '$lang:$key');
+      }
+    }
+    L10n.instance.lang = 'en';
+    expect(tr('leftEarly', {'n': 25}), 'Left early 25 min');
+    L10n.instance.lang = 'ar';
+    expect(tr('leftEarly', {'n': 25}), 'انصراف مبكر 25 د');
+  });
+
   test('circle: distance outside the radius', () {
     expect(LocationHelper.outsideBy(_area(), lat, lng), 0);
     // 0.002° of latitude ≈ 222 m from the center → about 72 m past a 150 m radius.

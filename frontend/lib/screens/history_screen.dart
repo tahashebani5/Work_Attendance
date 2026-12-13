@@ -186,8 +186,15 @@ class _DayRow extends StatelessWidget {
         '${day.autoCheckedOut ? ' ${tr('auto')}' : ''}'
         '${day.outsideMinutes > 0 ? ' · ${tr('outside')} ${day.outsideMinutes}${l10n.isArabic ? 'د' : 'm'}' : ''}';
 
+    final tags = <Widget>[
+      if (day.checkOutMissing) _Tag(tr('checkOutMissing'), background: AppColors.redSoft, color: AppColors.redText2),
+      if (day.earlyLeaveMinutes > 0) _Tag(tr('leftEarly', {'n': day.earlyLeaveMinutes}), background: AppColors.orangePill, color: AppColors.orangeText2),
+      if (day.onBehalf) _Tag(tr('onBehalf'), background: AppColors.primaryTint, color: AppColors.primaryDark),
+    ];
+
     return Container(
-      height: 62,
+      constraints: const BoxConstraints(minHeight: 62),
+      padding: EdgeInsets.symmetric(vertical: tags.isEmpty ? 0 : 8),
       decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: AppColors.greyPill))),
       child: Row(children: [
         Container(
@@ -222,6 +229,7 @@ class _DayRow extends StatelessWidget {
               ],
             ]),
             Text(times, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: AppColors.muted)),
+            if (tags.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Wrap(spacing: 6, runSpacing: 4, children: tags)),
           ]),
         ),
         Text(day.workedMinutes == null ? '—' : l10n.duration(day.workedMinutes!),
@@ -229,6 +237,22 @@ class _DayRow extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// A small coloured label under a history day.
+class _Tag extends StatelessWidget {
+  const _Tag(this.label, {required this.background, required this.color});
+
+  final String label;
+  final Color background;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(11)),
+        child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+      );
 }
 
 /// The employee's recent exits from the work area, with the admin's decision.

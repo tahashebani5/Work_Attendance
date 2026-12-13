@@ -76,6 +76,9 @@ class AttendanceDay {
     this.overtimeMinutes = 0,
     this.corrected = false,
     this.checkInMethod = 'gps',
+    this.checkOutMethod,
+    this.earlyLeaveMinutes = 0,
+    this.checkOutMissing = false,
   });
 
   final int id;
@@ -92,8 +95,16 @@ class AttendanceDay {
   final int overtimeMinutes;
   final bool corrected;
   final String checkInMethod;
+  final String? checkOutMethod;
+  final int earlyLeaveMinutes;
+
+  /// The employee forgot to check out; the day waits for an admin.
+  final bool checkOutMissing;
 
   bool get isLate => status == 'late';
+
+  /// An admin recorded the check-in or the check-out for the employee.
+  bool get onBehalf => checkInMethod == 'on_behalf' || checkOutMethod == 'on_behalf';
 
   factory AttendanceDay.fromJson(Map<String, dynamic> j) => AttendanceDay(
         id: _int(j['id']),
@@ -110,6 +121,9 @@ class AttendanceDay {
         overtimeMinutes: _int(j['overtime_minutes']),
         corrected: j['corrected'] == true,
         checkInMethod: j['check_in_method'] as String? ?? 'gps',
+        checkOutMethod: j['check_out_method'] as String?,
+        earlyLeaveMinutes: _int(j['early_leave_minutes']),
+        checkOutMissing: j['check_out_missing'] == true,
       );
 }
 
