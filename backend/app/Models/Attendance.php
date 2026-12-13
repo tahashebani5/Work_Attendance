@@ -70,6 +70,16 @@ class Attendance extends Model
         return $this->hasMany(AttendanceEvent::class);
     }
 
+    /** The newest event of the type that no other event supersedes: the one that counts. */
+    public function currentEvent(string $type): ?AttendanceEvent
+    {
+        return $this->events()
+            ->where('type', $type)
+            ->whereNotIn('id', AttendanceEvent::query()->whereNotNull('supersedes_id')->select('supersedes_id'))
+            ->latest('id')
+            ->first();
+    }
+
     public function selfieRequests(): HasMany
     {
         return $this->hasMany(SelfieRequest::class);

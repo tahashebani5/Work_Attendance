@@ -66,7 +66,7 @@ class ReportController extends Controller
     public function show(Request $request, Attendance $attendance): View
     {
         abort_unless(Attendance::visibleTo($request->user())->whereKey($attendance->id)->exists(), 404);
-        $attendance->load('user', 'workLocation', 'shift', 'areaExits', 'selfieRequests', 'pings');
+        $attendance->load('user', 'workLocation', 'shift', 'areaExits', 'selfieRequests', 'pings', 'events.actor', 'events.supersededBy');
 
         $sameUser = Attendance::where('user_id', $attendance->user_id);
         $previous = (clone $sameUser)->where('work_date', '<', $attendance->work_date)->orderByDesc('work_date')->first();

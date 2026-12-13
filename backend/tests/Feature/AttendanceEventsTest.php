@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AttendanceEvent;
 use App\Models\Device;
+use App\Models\EmployeeRequest;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -65,5 +67,48 @@ class AttendanceEventsTest extends TestCase
 
         $this->expectException(QueryException::class);
         DB::table('attendance_events')->delete();
+    }
+
+    /** Employee checks in late at 08:40, asks to correct it to 08:00, an admin approves. */
+    private function correctLateCheckIn(): User
+    {
+        $this->travelTo(now()->setTime(8, 40));
+        $headers = $this->login();
+        $this->apiCheckIn($headers)->assertCreated();
+        $this->postJson('/api/v1/requests', ['type' => 'correction', 'starts_on' => today()->toDateString(), 'start_time' => '08:00', 'reason' => 'Gate scanner was down'], $headers)->assertCreated();
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)->post('/admin/requests/'.EmployeeRequest::sole()->id.'/review', ['decision' => 'approved'])->assertSessionHasNoErrors();
+
+        return $admin;
+    }
+
+    public function test_correction_adds_superseding_event_and_keeps_original(): void
+    {
+        $admin = $this->correctLateCheckIn();
+
+        $attendance = $this->employee->attendances()->sole();
+        [$original, $correction] = AttendanceEvent::where('type', 'check_in')->orderBy('id')->get()->all();
+
+        $this->assertSame('correction', $correction->method);
+        $this->assertSame($original->id, $correction->supersedes_id);
+        $this->assertSame($admin->id, $correction->actor_id);
+        $this->assertSame('Gate scanner was down', $correction->reason);
+        $this->assertSame('08:00', $correction->occurred_at->format('H:i'));
+        $this->assertSame($correction->id, $attendance->currentEvent('check_in')->id);
+        $this->assertSame('08:40', $original->fresh()->occurred_at->format('H:i'));
+        $this->assertSame(0, $attendance->late_minutes);
+    }
+
+    public function test_report_page_shows_original_and_correction(): void
+    {
+        $admin = $this->correctLateCheckIn();
+        $attendance = $this->employee->attendances()->sole();
+        $first = AttendanceEvent::orderBy('id')->first();
+
+        $this->actingAs($admin)->get('/admin/reports/'.$attendance->id)
+            ->assertOk()
+            ->assertSeeInOrder(['08:40', '08:00'])
+            ->assertSee(__('Replaced by').' #'.($first->id + 1));
     }
 }

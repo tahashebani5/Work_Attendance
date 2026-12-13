@@ -211,6 +211,19 @@ class AttendanceService
             ]);
         }
 
+        // The corrected times are new events that supersede the old ones; the old ones stay visible.
+        foreach ([AttendanceEvent::TYPE_IN => $request->start_time ? $checkIn : null, AttendanceEvent::TYPE_OUT => $request->end_time ? $checkOut : null] as $type => $at) {
+            if ($at) {
+                AttendanceEvent::record($attendance, $type, [
+                    'method' => 'correction',
+                    'occurred_at' => $at,
+                    'actor_id' => $request->reviewed_by,
+                    'reason' => $request->reason,
+                    'supersedes_id' => $attendance->currentEvent($type)?->id,
+                ]);
+            }
+        }
+
         AuditLog::record('corrected', $attendance, [
             'check_in_at' => [$before['check_in_at'] ?? null, $attendance->check_in_at?->format('Y-m-d H:i')],
             'check_out_at' => [$before['check_out_at'] ?? null, $attendance->check_out_at?->format('Y-m-d H:i')],

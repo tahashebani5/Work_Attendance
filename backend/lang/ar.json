@@ -507,5 +507,14 @@
     "Log chain intact": "السجل سليم ولم يُعبث به",
     "Log chain broken at entry #:seq": "السجل تعرّض للعبث ابتداءً من القيد رقم :seq",
     "Entries can never be changed or deleted. Each one is linked to the one before it, so any tampering is detected.": "لا يمكن تعديل القيود أو حذفها. كل قيد مرتبط بالقيد الذي قبله، لذلك يُكشف أي عبث.",
-    "Setting changed": "تغيير إعداد"
+    "Setting changed": "تغيير إعداد",
+    "Timeline": "التسلسل الزمني",
+    "How": "الطريقة",
+    "By": "بواسطة",
+    "Recorded at": "وقت التسجيل",
+    "Replaced by": "استُبدل بـ",
+    "No events recorded.": "لا توجد عمليات مسجلة.",
+    "Location + photo": "الموقع + صورة",
+    "On behalf": "تسجيل بالنيابة",
+    "Automatic": "تلقائي"
 }

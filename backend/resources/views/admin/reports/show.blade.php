@@ -88,6 +88,32 @@
 </div>
 
 <section class="panel">
+    <div class="bar"><h2>{{ __('Timeline') }}</h2></div>
+    <div class="scroll">
+        <table class="t">
+            <thead><tr><th>#</th><th>{{ __('Time') }}</th><th>{{ __('Type') }}</th><th>{{ __('How') }}</th><th>{{ __('By') }}</th><th>{{ __('Reason') }}</th><th>{{ __('Recorded at') }}</th></tr></thead>
+            <tbody>
+            @forelse ($a->events->sortBy('id') as $e)
+                <tr @class(['superseded' => $e->supersededBy]) @if ($e->supersededBy) style="text-decoration:line-through;color:var(--muted)" @endif>
+                    <td class="num">#{{ $e->id }}</td>
+                    <td class="num">{{ $e->occurred_at->format('H:i') }}</td>
+                    <td>{{ $e->type === 'check_in' ? __('Check-in') : __('Check-out') }}</td>
+                    <td><span class="pill bl"><i></i>{{ \App\Support\AttendanceLabels::method($e->method) }}</span></td>
+                    <td>{{ $e->actor?->name ?? $a->user->name }}</td>
+                    <td>{{ $e->reason ?? '—' }}</td>
+                    <td class="num">{{ $e->created_at?->format('Y-m-d H:i') }}
+                        @if ($e->supersededBy)<span style="text-decoration:none;display:inline-block;margin-inline-start:6px">{{ __('Replaced by') }} #{{ $e->supersededBy->id }}</span>@endif
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="7" class="muted">{{ __('No events recorded.') }}</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel">
     <div class="bar"><h2>{{ __('Exits from the area') }}</h2></div>
     <div class="scroll">
         <table class="t">
