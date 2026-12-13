@@ -110,7 +110,7 @@ class PillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !busy;
     final bg = outlined ? AppColors.card : (enabled || busy ? (color ?? AppColors.primary) : AppColors.disabled);
-    final fg = outlined ? AppColors.textStrong : (enabled || busy ? textColor : AppColors.muted);
+    final fg = outlined ? (enabled || busy ? AppColors.textStrong : AppColors.muted) : (enabled || busy ? textColor : AppColors.muted);
 
     return SizedBox(
       width: double.infinity,
@@ -127,10 +127,19 @@ class PillButton extends StatelessWidget {
           child: Center(
             child: busy
                 ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: fg))
-                : Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (icon != null) ...[Icon(icon, color: fg, size: 22), const SizedBox(width: 10)],
-                    Text(label, style: TextStyle(color: fg, fontSize: fontSize, fontWeight: FontWeight.w700, letterSpacing: letterSpacing)),
-                  ]),
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (icon != null) ...[Icon(icon, color: fg, size: 22), const SizedBox(width: 10)],
+                      Flexible(
+                        child: Text(label,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: fg, fontSize: fontSize, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: letterSpacing)),
+                      ),
+                    ]),
+                  ),
           ),
         ),
       ),

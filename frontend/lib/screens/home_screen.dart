@@ -107,27 +107,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   // --- Not checked in yet ---
   List<Widget> _idle(Profile p, bool offline) {
-    final shift = p.shift;
     return [
-      AppCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text(tr('today').toUpperCase(),
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted, letterSpacing: 0.6)),
-            ),
-            StatusPill.grey(switch (p.dayStatus) {
-              'holiday' => tr('holiday'),
-              'leave' => tr('onLeave'),
-              _ => shift?.worksToday == false ? tr('dayOff') : tr('notCheckedIn'),
-            }),
-          ]),
-          const SizedBox(height: 14),
-          _InfoRow(icon: Icons.schedule, title: shift?.name ?? tr('shift'), subtitle: shift == null ? tr('notAssigned') : '${shift.startTime} – ${shift.endTime}'),
-          Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(height: 1, color: AppColors.divider)),
-          _InfoRow(icon: Icons.business_outlined, label: tr('workArea'), title: p.area?.name ?? tr('notAssigned')),
-        ]),
-      ),
+      _TodayCard(profile: p),
       if (p.dayStatus == 'holiday' || p.dayStatus == 'leave') ...[
         const SizedBox(height: 14),
         _InfoBanner(
@@ -137,19 +118,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ],
       const SizedBox(height: 14),
       const _LiveLocation(key: ValueKey('location-idle'), oneShot: true),
-      const SizedBox(height: 28),
-      Center(child: _CheckInCircle(busy: _busy, onTap: offline ? null : () => _guard(() => AppActions.checkIn(context)))),
-      const SizedBox(height: 14),
+      const SizedBox(height: 24),
+      PillButton(
+        label: tr('checkIn'),
+        icon: Icons.fingerprint,
+        color: AppColors.greenButton,
+        height: 64,
+        fontSize: 18,
+        letterSpacing: l10n.isArabic ? 0 : 1,
+        busy: _busy,
+        onPressed: offline ? null : () => _guard(() => AppActions.checkIn(context)),
+      ),
+      const SizedBox(height: 12),
       Text(p.onFieldWork ? tr('checkInHintField') : tr('checkInHint'),
           textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.muted)),
       if (p.area?.hasKiosk ?? false) ...[
-        const SizedBox(height: 8),
-        Center(
-          child: TextButton.icon(
-            onPressed: offline || _busy ? null : () => _guard(() => AppActions.checkIn(context, withQr: true)),
-            icon: const Icon(Icons.qr_code_scanner),
-            label: Text(tr('checkInWithQr')),
-          ),
+        const SizedBox(height: 16),
+        PillButton(
+          label: tr('checkInWithQr'),
+          icon: Icons.qr_code_scanner,
+          outlined: true,
+          fontSize: 15,
+          onPressed: offline || _busy ? null : () => _guard(() => AppActions.checkIn(context, withQr: true)),
         ),
       ],
     ];
@@ -305,27 +295,110 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.icon, required this.title, this.subtitle, this.label});
+/// Blue card shown before check-in: status, the current time, shift and work area.
+class _TodayCard extends StatelessWidget {
+  const _TodayCard({required this.profile});
 
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final String? label;
+  final Profile profile;
 
   @override
   Widget build(BuildContext context) {
-    return Row(children: [
-      IconBubble(icon: icon, background: AppColors.primaryTint, color: AppColors.primary, round: false),
-      const SizedBox(width: 14),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (label != null) Text(label!, style: TextStyle(fontSize: 13, color: AppColors.muted)),
-          Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-          if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 15, color: AppColors.muted)),
-        ]),
+    final p = profile;
+    final shift = p.shift;
+    final status = switch (p.dayStatus) {
+      'holiday' => tr('holiday'),
+      'leave' => tr('onLeave'),
+      _ => shift?.worksToday == false ? tr('dayOff') : tr('notCheckedIn'),
+    };
+    const white70 = Color(0xB3FFFFFF);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: AppColors.isDark ? const [Color(0xFF2563EB), Color(0xFF1E3A8A)] : const [Color(0xFF3B82F6), Color(0xFF1E40AF)],
+        ),
       ),
-    ]);
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(tr('today').toUpperCase(),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: white70, letterSpacing: L10n.instance.isArabic ? 0 : 0.6)),
+          ),
+          Container(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(14)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle)),
+              const SizedBox(width: 6),
+              Text(status, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+          L10n.instance.time(DateTime.now()),
+          style: const TextStyle(
+            fontSize: 48,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -1,
+            color: Colors.white,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            _TodayFact(
+              icon: Icons.schedule,
+              label: shift?.name ?? tr('shift'),
+              value: shift == null ? tr('notAssigned') : '${shift.startTime} – ${shift.endTime}',
+            ),
+            Divider(height: 1, thickness: 1, color: Colors.white.withValues(alpha: 0.18)),
+            _TodayFact(icon: Icons.business_outlined, label: tr('workArea'), value: p.area?.name ?? tr('notAssigned')),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _TodayFact extends StatelessWidget {
+  const _TodayFact({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(children: [
+        Icon(icon, size: 18, color: const Color(0xB3FFFFFF)),
+        const SizedBox(width: 10),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 130),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Color(0xB3FFFFFF))),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(value,
+              textAlign: TextAlign.end,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
+        ),
+      ]),
+    );
   }
 }
 
@@ -381,43 +454,6 @@ class _LiveLocationState extends State<_LiveLocation> {
           waiting: t.running || t.peeking,
         );
       },
-    );
-  }
-}
-
-class _CheckInCircle extends StatelessWidget {
-  const _CheckInCircle({required this.busy, required this.onTap});
-
-  final bool busy;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: enabled ? AppColors.greenHalo : AppColors.greyPill, shape: BoxShape.circle),
-      child: Material(
-        color: enabled ? AppColors.greenButton : AppColors.disabled,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: busy ? null : onTap,
-          child: SizedBox(
-            width: 176,
-            height: 176,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (busy)
-                const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))
-              else
-                Icon(Icons.fingerprint, size: 52, color: enabled ? Colors.white : AppColors.muted),
-              const SizedBox(height: 8),
-              Text(tr('checkIn'),
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: L10n.instance.isArabic ? 0 : 1, color: enabled ? Colors.white : AppColors.muted)),
-            ]),
-          ),
-        ),
-      ),
     );
   }
 }

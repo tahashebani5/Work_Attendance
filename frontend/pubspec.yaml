@@ -48,11 +48,14 @@ flutter:
 
 # App icon. After changing the images in assets/icon, run:
 #   dart run flutter_launcher_icons
+# icon.svg is the source; the PNGs (icon, icon_foreground, icon_background) are drawn to match it.
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
   image_path: "assets/icon/icon.png"
   remove_alpha_ios: true
   min_sdk_android: 23
-  adaptive_icon_background: "#2563EB"
+  adaptive_icon_background: "assets/icon/icon_background.png"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  # The foreground PNG already keeps the glyph inside the safe zone.
+  adaptive_icon_foreground_inset: 0
