@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\OnBehalfController;
+use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\AreaExitController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\AuthController;
@@ -63,6 +64,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         // Settings: admins only.
         Route::middleware('admin.full')->group(function () {
+            Route::post('employees/photo-rule', [SettingsController::class, 'photoRule'])->name('employees.photo-rule');
             Route::resource('employees', EmployeeController::class)->except(['index', 'show', 'destroy']);
             Route::post('employees/{employee}/on-behalf', [OnBehalfController::class, 'store'])->name('on-behalf.store');
             Route::post('employees/{employee}/assignments', [ShiftAssignmentController::class, 'store'])->name('assignments.store');
@@ -82,6 +84,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
             Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
             Route::post('audit/verify', [AuditLogController::class, 'verify'])->name('audit.verify');
+            Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
+            Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         });
     });
 });

@@ -122,6 +122,8 @@ class EmployeeController extends Controller
             'work_location_id' => ['nullable', 'exists:work_locations,id'],
             'shift_id' => ['nullable', 'exists:shifts,id'],
             'selfie_policy_id' => ['nullable', 'exists:selfie_policies,id'],
+            'check_in_photo' => ['nullable', 'in:required,off'],
+            'check_in_photo_kind' => ['nullable', 'in:selfie,office'],
         ]);
 
         foreach (['selfie_exempt', 'tracking_exempt', 'is_active'] as $flag) {

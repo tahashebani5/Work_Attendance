@@ -69,6 +69,18 @@
                     <select name="selfie_policy_id"><option value="">{{ __('Use the default rule') }}</option>
                         @foreach ($policies as $p)<option value="{{ $p->id }}" @selected(old('selfie_policy_id', $employee->selfie_policy_id) == $p->id)>{{ $p->name }} · {{ __('every :n min', ['n' => $p->interval_minutes]) }}</option>@endforeach
                     </select></label>
+                @php($photo = old('check_in_photo', $employee->check_in_photo))
+                <label class="f">{{ __('Photo at check-in') }}
+                    <select name="check_in_photo"><option value="">{{ __('Follow default') }}</option>
+                        <option value="required" @selected($photo === 'required')>{{ __('Required') }}</option>
+                        <option value="off" @selected($photo === 'off')>{{ __('Off') }}</option>
+                    </select></label>
+                @php($kind = old('check_in_photo_kind', $employee->check_in_photo_kind))
+                <label class="f">{{ __('Photo kind') }}
+                    <select name="check_in_photo_kind"><option value="">{{ __('Follow default') }}</option>
+                        <option value="selfie" @selected($kind === 'selfie')>{{ __('Selfie') }}</option>
+                        <option value="office" @selected($kind === 'office')>{{ __('Office photo') }}</option>
+                    </select></label>
             </div>
         </section>
     </div>

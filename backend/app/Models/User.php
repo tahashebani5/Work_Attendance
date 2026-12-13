@@ -25,7 +25,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'password', 'role', 'employee_code', 'phone', 'department_id', 'job_title',
         'work_location_id', 'shift_id', 'selfie_policy_id', 'selfie_exempt', 'tracking_exempt',
-        'face_photo_path', 'is_active', 'annual_leave_days',
+        'face_photo_path', 'is_active', 'annual_leave_days', 'check_in_photo', 'check_in_photo_kind',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -43,6 +43,23 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'annual_leave_days' => 'integer',
         ];
+    }
+
+    /**
+     * The photo the employee takes at check-in: null (no photo), 'selfie' or 'office'.
+     * Automatic mode never takes a photo; otherwise the employee's override beats the system setting.
+     */
+    public function checkInPhotoRule(): ?string
+    {
+        if (Setting::attendanceMode() === 'auto') {
+            return null;
+        }
+
+        if (($this->check_in_photo ?? Setting::get(Setting::CHECK_IN_PHOTO)) === 'off') {
+            return null;
+        }
+
+        return $this->check_in_photo_kind ?? Setting::get(Setting::CHECK_IN_PHOTO_KIND);
     }
 
     public function isAdmin(): bool
