@@ -2,16 +2,19 @@
 @section('title', __('Employees'))
 
 @section('content')
+@php($isAdmin = auth()->user()->isAdmin())
 <header class="ph">
     <div style="display:flex;flex-direction:column;gap:6px">
         <h1>{{ __('Employees') }}</h1>
         <span class="sub" style="font-size:13px">{{ __(':total employees · :active active · :disabled disabled', ['total' => $total, 'active' => $active, 'disabled' => $total - $active]) }}</span>
     </div>
     <div class="tools">
+        @if ($isAdmin)
         <a class="b1" href="{{ route('admin.employees.create') }}">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
             {{ __('Add employee') }}
         </a>
+        @endif
     </div>
 </header>
 
@@ -28,7 +31,7 @@
             <h2>{{ __('No employees yet') }}</h2>
             <p style="margin-top:8px">{{ __('Add your team so they can sign in to the mobile app and check in from their work area.') }}</p>
         </div>
-        <a class="b1" href="{{ route('admin.employees.create') }}">{{ __('Add first employee') }}</a>
+        @if ($isAdmin)<a class="b1" href="{{ route('admin.employees.create') }}">{{ __('Add first employee') }}</a>@endif
         <div class="check">
             <span class="sub" style="font-weight:600;text-transform:uppercase;letter-spacing:.05em">{{ __('Setup checklist') }}</span>
             <div class="step">
@@ -98,7 +101,7 @@
                 <tbody>
                 @forelse ($employees as $e)
                     <tr>
-                        <th scope="row"><b style="color:var(--text);font-weight:600;display:block">{{ $e->name }}</b><span class="sub">{{ $e->email }}</span></th>
+                        <th scope="row"><b style="color:var(--text);font-weight:600;display:block">{{ $e->name }}</b><span class="sub">{{ collect([$e->email, $e->department?->name])->filter()->join(' · ') }}</span></th>
                         <td class="num">{{ $e->employee_code ?? '—' }}</td>
                         <td>{{ $e->workLocation?->name ?? '—' }}</td>
                         <td>{{ $e->shift?->name ?? '—' }}</td>
@@ -108,16 +111,16 @@
                                 <div style="display:flex;align-items:center;gap:10px;justify-content:space-between">
                                     <div><span style="display:block">{{ $d->model ?? $d->platform ?? __('Phone') }}</span>
                                         <span class="sub" style="{{ $d->is_approved ? '' : 'color:var(--orange);font-weight:600' }}">{{ $d->is_approved ? __('Approved') : __('Waiting for approval') }}</span></div>
-                                    @unless ($d->is_approved)
+                                    @if (! $d->is_approved && $isAdmin)
                                         <form class="inline" method="POST" action="{{ route('admin.devices.approve', $d) }}">@csrf<button class="b1 bs">{{ __('Approve') }}</button></form>
-                                    @endunless
+                                    @endif
                                 </div>
                             @empty
                                 <span class="sub">{{ __('Not signed in yet') }}</span>
                             @endforelse
                         </td>
                         <td>@if ($e->is_active)<span class="pill g"><i></i>{{ __('Active') }}</span>@else<span class="pill n"><i></i>{{ __('Disabled') }}</span>@endif</td>
-                        <td class="end"><a class="b2 bs" href="{{ route('admin.employees.edit', $e) }}">{{ __('Edit') }}</a></td>
+                        <td class="end">@if ($isAdmin)<a class="b2 bs" href="{{ route('admin.employees.edit', $e) }}">{{ __('Edit') }}</a>@endif</td>
                     </tr>
                 @empty
                     <tr><td colspan="8" class="muted">{{ __('No employees match these filters.') }}</td></tr>

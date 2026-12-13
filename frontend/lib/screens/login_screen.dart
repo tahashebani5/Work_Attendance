@@ -48,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textStrong)),
+        child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textStrong)),
       );
 
   @override
@@ -56,7 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final l10n = context.watch<L10n>();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) => SingleChildScrollView(
@@ -78,11 +78,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text(tr('appName'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.primary)),
+                      Text(tr('appName'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.primary)),
                       const SizedBox(height: 8),
                       Text(tr('welcomeBack'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 8),
-                      Text(tr('loginSubtitle'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, height: 1.45, color: AppColors.muted)),
+                      Text(tr('loginSubtitle'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, height: 1.45, color: AppColors.muted)),
                       const SizedBox(height: 36),
                       _label(tr('loginField')),
                       TextFormField(
@@ -114,9 +114,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           decoration: BoxDecoration(color: AppColors.redSoft, borderRadius: BorderRadius.circular(16)),
                           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            const Icon(Icons.warning_amber_rounded, color: AppColors.redText2, size: 20),
+                            Icon(Icons.warning_amber_rounded, color: AppColors.redText2, size: 20),
                             const SizedBox(width: 12),
-                            Expanded(child: Text(_error!, style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.redText2))),
+                            Expanded(child: Text(_error!, style: TextStyle(fontSize: 14, height: 1.4, color: AppColors.redText2))),
                           ]),
                         ),
                       ],
@@ -151,10 +151,10 @@ class _LangChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AppColors.primarySoft : Colors.white,
+      color: selected ? AppColors.primarySoft : AppColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: selected ? BorderSide.none : const BorderSide(color: AppColors.border),
+        side: selected ? BorderSide.none : BorderSide(color: AppColors.border),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),

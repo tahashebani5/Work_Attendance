@@ -71,7 +71,9 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>During your work time the app checks that you are inside the work area, even in the background.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>The camera is used to take attendance selfies.</string>
+	<string>The camera is used to take attendance selfies and to scan the check-in QR code.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo to attach to a leave or correction request, such as a medical note.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

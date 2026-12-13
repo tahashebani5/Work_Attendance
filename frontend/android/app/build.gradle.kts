@@ -5,6 +5,12 @@ plugins {
 }
 
 android {
+    // Android leaves files starting with a dot out of the app by default. Keep the default
+    // exclusions but let the Flutter asset ".env" (server address) through.
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     namespace = "com.attendance.attendance_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

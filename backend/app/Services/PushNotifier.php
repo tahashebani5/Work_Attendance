@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\AppNotification;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -16,11 +18,25 @@ use Throwable;
  */
 class PushNotifier
 {
-    public function toUser(User $user, string $title, string $body, array $data = []): void
+    /**
+     * Saves the notification in the employee's notification list, then pushes it to their phones.
+     * $data['type'] says what it is about; the rest of $data lets the app show it in its own language.
+     */
+    public function toUser(User $user, string $title, string $body, array $data = []): AppNotification
     {
+        $notification = $user->appNotifications()->create([
+            'type' => $data['type'] ?? 'info',
+            'title' => $title,
+            'body' => $body,
+            'data' => Arr::except($data, 'type') ?: null,
+            'announcement_id' => $data['announcement_id'] ?? null,
+        ]);
+
         foreach ($user->pushTokens() as $token) {
-            $this->send($token, $title, $body, $data);
+            $this->send($token, $title, $body, $data + ['notification_id' => $notification->id]);
         }
+
+        return $notification;
     }
 
     public function send(string $token, string $title, string $body, array $data = []): bool

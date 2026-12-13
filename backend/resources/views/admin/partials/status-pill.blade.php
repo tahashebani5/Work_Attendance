@@ -5,6 +5,8 @@
     @case('checked_out') <span class="pill n"><i></i>{{ __('Checked out') }}</span> @break
     @case('absent') <span class="pill r"><i></i>{{ __('Absent') }}</span> @break
     @case('day_off') <span class="pill n"><i></i>{{ __('Day off') }}</span> @break
+    @case('holiday') <span class="pill bl"><i></i>{{ __('Holiday') }}</span> @break
+    @case('on_leave') <span class="pill bl"><i></i>{{ __('On leave') }}</span> @break
     @case('not_yet') <span class="pill n"><i></i>{{ __('Not yet') }}</span> @break
     @default
         @if ($row['attendance']?->status === 'late')

@@ -9,6 +9,7 @@ import '../i18n.dart';
 import '../models.dart';
 import '../services/api.dart';
 import '../services/device_identity.dart';
+import '../services/device_security.dart';
 import '../services/location.dart';
 import '../services/notifications.dart';
 import '../services/push.dart';
@@ -17,6 +18,7 @@ import '../services/tracker.dart';
 class AppState extends ChangeNotifier {
   AppState() {
     Tracker.instance.onServerUpdate = _onTrackerResponse;
+    PushService.onReceived = refreshQuietly;
   }
 
   Profile? profile;
@@ -51,6 +53,7 @@ class AppState extends ChangeNotifier {
       'password': password,
       'device_uid': await DeviceIdentity.id(),
       ...info,
+      ...await DeviceSecurity.flags(),
       'app_version': AppConfig.appVersion,
       'fcm_token': await PushService.token(),
     });
@@ -68,6 +71,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> _clearSession() async {
     await Tracker.instance.stop();
+    await PingQueue.clear();
     await Api.instance.saveToken(null);
     profile = null;
     notifyListeners();
@@ -154,7 +158,8 @@ class AppState extends ChangeNotifier {
 
   /// Reads the position and checks locally first, so the employee gets a clear message
   /// before taking a selfie. The server checks again.
-  Future<Position> positionForAttendance() async {
+  /// With a kiosk QR code, or on approved field work, being away from the area is allowed.
+  Future<Position> positionForAttendance({bool skipAreaCheck = false}) async {
     final area = profile?.area;
     if (area == null) {
       throw ApiException(tr('noArea'));
@@ -163,16 +168,30 @@ class AppState extends ChangeNotifier {
     if (position.isMocked) {
       throw ApiException(tr('fakeGps'));
     }
-    if (!LocationHelper.isInside(area, position)) {
-      final d = LocationHelper.distanceTo(area, position).round();
+    if (!skipAreaCheck && !(profile?.onFieldWork ?? false) && !LocationHelper.isInside(area, position)) {
+      final d = LocationHelper.distanceOutside(area, position).round();
       throw ApiException(tr('tooFar', {'n': d, 'place': area.name}));
+    }
+    if (!skipAreaCheck && area.requireWifi && await DeviceSecurity.wifiBssid() == null) {
+      throw ApiException(tr('needOfficeWifi'));
     }
     return position;
   }
 
-  Future<String> checkIn(Position position, File selfie) async {
+  /// Proof of presence sent with check-in / check-out.
+  Future<Map<String, dynamic>> _proof(String? qrCode) async {
+    final bssid = await DeviceSecurity.wifiBssid();
+    return {
+      if (qrCode != null) 'qr_code': qrCode,
+      if (bssid != null) 'wifi_bssid': bssid,
+      ...await DeviceSecurity.flags(),
+    };
+  }
+
+  Future<String> checkIn(Position position, File selfie, {String? qrCode}) async {
     await Api.instance.post('/attendance/check-in', data: FormData.fromMap({
       ...LocationHelper.toJson(position),
+      ...await _proof(qrCode),
       'selfie': await MultipartFile.fromFile(selfie.path, filename: 'selfie.jpg'),
     }));
     await refresh();
@@ -180,9 +199,12 @@ class AppState extends ChangeNotifier {
     return today != null && today.isLate ? tr('msgCheckedInLate', {'n': today.lateMinutes}) : tr('msgCheckedIn');
   }
 
-  Future<String> checkOut(Position position, File? selfie) async {
+  Future<String> checkOut(Position position, File? selfie, {String? qrCode}) async {
+    // Reports saved while offline go first, so the day's exits are complete.
+    await PingQueue.flush().catchError((Object _) {});
     await Api.instance.post('/attendance/check-out', data: FormData.fromMap({
       ...LocationHelper.toJson(position),
+      ...await _proof(qrCode),
       if (selfie != null) 'selfie': await MultipartFile.fromFile(selfie.path, filename: 'selfie.jpg'),
     }));
     await refresh();
@@ -216,5 +238,67 @@ class AppState extends ChangeNotifier {
     return tr('msgSelfieSent');
   }
 
+  /// One page of the notification list. Page 1 also updates the unread count on the bell.
+  Future<NotificationPage> notifications(int page) async {
+    final result = NotificationPage.fromJson(await Api.instance.get('/notifications', query: {'page': page}));
+    if (page == 1 && profile != null) {
+      profile!.unreadNotifications = result.unreadCount;
+      notifyListeners();
+    }
+    return result;
+  }
+
+  Future<void> markNotificationsRead() async {
+    await Api.instance.post('/notifications/read-all');
+    profile?.unreadNotifications = 0;
+    notifyListeners();
+  }
+
   Future<Map<String, dynamic>> history(String month) => Api.instance.get('/attendance/history', query: {'month': month});
+
+  Future<List<AreaExitInfo>> exits() async {
+    final res = await Api.instance.get('/exits');
+    return ((res['data'] as List?) ?? const []).map((e) => AreaExitInfo.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  // --- Requests: leave, permission, field work, corrections ---
+
+  Future<({List<EmployeeRequest> items, LeaveBalance balance})> requests() async {
+    final res = await Api.instance.get('/requests');
+    return (
+      items: (res['data'] as List).map((e) => EmployeeRequest.fromJson(e as Map<String, dynamic>)).toList(),
+      balance: LeaveBalance.fromJson(res['balance'] as Map<String, dynamic>),
+    );
+  }
+
+  Future<String> sendRequest(Map<String, dynamic> fields, File? attachment) async {
+    await Api.instance.post('/requests', data: FormData.fromMap({
+      ...fields,
+      if (attachment != null) 'attachment': await MultipartFile.fromFile(attachment.path, filename: attachment.path.split(RegExp(r'[\\/]')).last),
+    }));
+    return tr('msgRequestSent');
+  }
+
+  Future<String> cancelRequest(int id) async {
+    await Api.instance.post('/requests/$id/cancel');
+    return tr('msgRequestCancelled');
+  }
+
+  // --- Stats, team, password ---
+
+  Future<MonthStats> stats(String month) async =>
+      MonthStats.fromJson(await Api.instance.get('/stats', query: {'month': month, 'lang': L10n.instance.lang}));
+
+  Future<({List<TeamMember> members, int pendingRequests})> team() async {
+    final res = await Api.instance.get('/team');
+    return (
+      members: (res['data'] as List).map((e) => TeamMember.fromJson(e as Map<String, dynamic>)).toList(),
+      pendingRequests: (res['pending_requests'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Future<String> changePassword(String current, String next) async {
+    await Api.instance.put('/me/password', data: {'current_password': current, 'password': next, 'password_confirmation': next});
+    return tr('msgPasswordChanged');
+  }
 }

@@ -5,24 +5,27 @@ import '../theme.dart';
 
 /// White rounded card (radius 24) used across the screens.
 class AppCard extends StatelessWidget {
-  const AppCard({super.key, required this.child, this.color = AppColors.card, this.padding = const EdgeInsets.all(20), this.border});
+  const AppCard({super.key, required this.child, this.color, this.padding = const EdgeInsets.all(20), this.border});
 
   final Widget child;
-  final Color color;
+  final Color? color;
   final EdgeInsetsGeometry padding;
   final Color? border;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // A Material (not a colored box), so list tiles and buttons inside show their tap ripple.
+    return SizedBox(
       width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(24),
-        border: border == null ? null : Border.all(color: border!),
+      child: Material(
+        color: color ?? AppColors.card,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: border == null ? BorderSide.none : BorderSide(color: border!),
+        ),
+        child: Padding(padding: padding, child: child),
       ),
-      child: child,
     );
   }
 }
@@ -83,7 +86,7 @@ class PillButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
-    this.color = AppColors.primary,
+    this.color,
     this.textColor = Colors.white,
     this.height = 56,
     this.outlined = false,
@@ -95,7 +98,7 @@ class PillButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
-  final Color color;
+  final Color? color;
   final Color textColor;
   final double height;
   final bool outlined;
@@ -106,7 +109,7 @@ class PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !busy;
-    final bg = outlined ? Colors.white : (enabled || busy ? color : AppColors.disabled);
+    final bg = outlined ? AppColors.card : (enabled || busy ? (color ?? AppColors.primary) : AppColors.disabled);
     final fg = outlined ? AppColors.textStrong : (enabled || busy ? textColor : AppColors.muted);
 
     return SizedBox(
@@ -116,7 +119,7 @@ class PillButton extends StatelessWidget {
         color: bg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(height / 2),
-          side: outlined ? const BorderSide(color: AppColors.border) : BorderSide.none,
+          side: outlined ? BorderSide(color: AppColors.border) : BorderSide.none,
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(height / 2),
@@ -150,7 +153,7 @@ class LocationStatusCard extends StatelessWidget {
       return AppCard(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         child: Row(children: [
-          const IconBubble(icon: Icons.gps_not_fixed, background: AppColors.greyPill, color: AppColors.muted),
+          IconBubble(icon: Icons.gps_not_fixed, background: AppColors.greyPill, color: AppColors.muted),
           const SizedBox(width: 14),
           Expanded(child: Text(waiting ? tr('waitingGps') : tr('checkingLocation'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
         ]),
@@ -174,7 +177,7 @@ class LocationStatusCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(tr('accuracy', {'n': accuracy!.round()}),
-                    style: TextStyle(fontSize: 12, color: ok ? const Color(0xFF3F6212) : AppColors.redText2)),
+                    style: TextStyle(fontSize: 12, color: ok ? AppColors.greenText2 : AppColors.redText2)),
               ),
           ]),
         ),
@@ -194,8 +197,8 @@ class StatusScreen extends StatelessWidget {
     required this.onPrimary,
     this.secondaryLabel,
     this.onSecondary,
-    this.iconColor = AppColors.orange,
-    this.iconBackground = AppColors.orangeSoft,
+    this.iconColor,
+    this.iconBackground,
   });
 
   final IconData icon;
@@ -205,32 +208,32 @@ class StatusScreen extends StatelessWidget {
   final VoidCallback onPrimary;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
-  final Color iconColor;
-  final Color iconBackground;
+  final Color? iconColor;
+  final Color? iconBackground;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.card,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(tr('appName'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.primary)),
+            Text(tr('appName'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.primary)),
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Container(
                   width: 112,
                   height: 112,
-                  decoration: BoxDecoration(color: iconBackground, shape: BoxShape.circle),
-                  child: Icon(icon, size: 52, color: iconColor),
+                  decoration: BoxDecoration(color: iconBackground ?? AppColors.orangeSoft, shape: BoxShape.circle),
+                  child: Icon(icon, size: 52, color: iconColor ?? AppColors.orange),
                 ),
                 const SizedBox(height: 20),
                 Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, height: 1.25, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 10),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 310),
-                  child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, height: 1.5, color: AppColors.muted)),
+                  child: Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, height: 1.5, color: AppColors.muted)),
                 ),
               ]),
             ),

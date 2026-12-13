@@ -12,7 +12,7 @@ class AuthController extends Controller
 {
     public function showLogin(): View|RedirectResponse
     {
-        return Auth::user()?->isAdmin() ? redirect()->route('admin.dashboard') : view('admin.auth.login');
+        return Auth::user()?->canUseAdminPanel() ? redirect()->route('admin.dashboard') : view('admin.auth.login');
     }
 
     public function login(Request $request): RedirectResponse
@@ -22,7 +22,14 @@ class AuthController extends Controller
             'password' => ['required'],
         ]);
 
-        if (! Auth::attempt($credentials + ['role' => 'admin', 'is_active' => true], $request->boolean('remember'))) {
+        // Admins, and employees who manage a department (they only see their own teams).
+        if (! Auth::attempt($credentials + ['is_active' => true], $request->boolean('remember'))) {
+            return back()->withErrors(['email' => __('Wrong email or password.')])->onlyInput('email');
+        }
+
+        if (! Auth::user()->canUseAdminPanel()) {
+            Auth::logout();
+
             return back()->withErrors(['email' => __('Wrong email or password.')])->onlyInput('email');
         }
 

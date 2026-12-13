@@ -6,7 +6,9 @@ use App\Http\Resources\AreaExitResource;
 use App\Http\Resources\AttendanceResource;
 use App\Http\Resources\SelfieRequestResource;
 use App\Models\AreaExit;
+use App\Models\EmployeeRequest;
 use App\Models\SelfieRequest;
+use App\Services\WorkCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,10 +18,13 @@ class ProfileController extends ApiController
     /** Everything the app needs on its home screen, in one call. */
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user()->load('workLocation', 'shift');
+        $user = $request->user()->load('workLocation', 'shift', 'department');
         $today = CarbonImmutable::today();
-        $shift = $user->shift;
+        $day = app(WorkCalendar::class)->day($user, $today);
+        $shift = $day['shift'];
+        $location = $day['location'];
         $policy = $user->effectiveSelfiePolicy();
+        $away = EmployeeRequest::outsideAllowed($user, now());
 
         $attendance = $user->attendances()->with('workLocation')->whereDate('work_date', $today)->first()
             ?? $user->attendances()->with('workLocation')->open()->latest('check_in_at')->first();
@@ -31,15 +36,26 @@ class ProfileController extends ApiController
                 'email' => $user->email,
                 'employee_code' => $user->employee_code,
                 'job_title' => $user->job_title,
-                'department' => $user->department,
+                'department' => $user->department?->name,
             ],
-            'work_location' => $user->workLocation ? [
-                'id' => $user->workLocation->id,
-                'name' => $user->workLocation->name,
-                'latitude' => $user->workLocation->latitude,
-                'longitude' => $user->workLocation->longitude,
-                'radius_meters' => $user->workLocation->radius_meters,
+            'work_location' => $location ? [
+                'id' => $location->id,
+                'name' => $location->name,
+                'latitude' => $location->latitude,
+                'longitude' => $location->longitude,
+                'radius_meters' => $location->radius_meters,
+                'polygon' => $location->hasPolygon() ? $location->polygon : null,
+                'require_wifi' => $location->require_wifi && $location->bssids() !== [],
+                'has_kiosk' => $location->kiosk_token !== null,
             ] : null,
+            'day' => [
+                'status' => $day['status'], // work | holiday | leave | day_off
+                'holiday' => $day['holiday'],
+                'leave_type' => $day['leave']?->leave_type,
+            ],
+            // Approved permission / field work in force now: leaving the area raises no alarm.
+            'away_allowed' => $away ? ['type' => $away->type, 'until' => $away->end_time ? substr($away->end_time, 0, 5) : null] : null,
+            'is_manager' => $user->isManager(),
             'shift' => $shift ? [
                 'name' => $shift->name,
                 'start_time' => substr($shift->start_time, 0, 5),
@@ -54,6 +70,7 @@ class ProfileController extends ApiController
                 ? new AreaExitResource($exit) : null,
             'pending_selfie' => ($selfie = $user->selfieRequests()->where('status', SelfieRequest::STATUS_PENDING)->where('due_at', '>', now())->latest()->first())
                 ? new SelfieRequestResource($selfie) : null,
+            'unread_notifications' => $user->appNotifications()->recent()->unread()->count(),
             'settings' => [
                 'tracking_enabled' => ! $user->tracking_exempt,
                 'selfie_interval_minutes' => $policy?->interval_minutes,

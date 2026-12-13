@@ -46,11 +46,46 @@ class LocationHelper {
   static double distanceTo(WorkArea area, Position p) =>
       Geolocator.distanceBetween(area.latitude, area.longitude, p.latitude, p.longitude);
 
+  /// Metres outside the area (0 inside). Circle or drawn shape, same maths as the server.
+  static double distanceOutside(WorkArea area, Position p) =>
+      outsideBy(area, p.latitude, p.longitude);
+
+  static double outsideBy(WorkArea area, double lat, double lng) {
+    if (!area.hasPolygon) {
+      return math.max(0, Geolocator.distanceBetween(area.latitude, area.longitude, lat, lng) - area.radius);
+    }
+    // Flat projection around the point, in metres; fine for areas of a few km.
+    const r = 6371000.0;
+    final k = math.cos(lat * math.pi / 180);
+    final pts = area.polygon
+        .map((c) => [(c[1] - lng) * math.pi / 180 * r * k, (c[0] - lat) * math.pi / 180 * r])
+        .toList();
+
+    var inside = false;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      final xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if ((yi > 0) != (yj > 0) && 0 < (xj - xi) * (0 - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    if (inside) return 0;
+
+    var best = double.infinity;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      final ax = pts[j][0], ay = pts[j][1], bx = pts[i][0], by = pts[i][1];
+      final dx = bx - ax, dy = by - ay;
+      final len = dx * dx + dy * dy;
+      final t = len == 0 ? 0.0 : (((-ax) * dx + (-ay) * dy) / len).clamp(0.0, 1.0);
+      final px = ax + t * dx, py = ay + t * dy;
+      best = math.min(best, math.sqrt(px * px + py * py));
+    }
+    return best;
+  }
+
   /// Same rule as the server: a weak GPS reading near the edge still counts as inside.
   static bool isInside(WorkArea area, Position p) =>
-      !p.isMocked && distanceTo(area, p) - math.min(p.accuracy, 100) <= area.radius;
+      !p.isMocked && distanceOutside(area, p) <= math.min(p.accuracy, 100);
 
-  static Map<String, dynamic> toJson(Position p) => {
+  static Map<String, dynamic> toJson(Position p, {bool late = false}) => {
+        if (late) 'sent_late': 1,
         'latitude': p.latitude,
         'longitude': p.longitude,
         'accuracy': p.accuracy,

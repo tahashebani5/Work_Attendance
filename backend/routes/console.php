@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('attendance:selfies')->everyMinute()->withoutOverlapping();
 Schedule::command('attendance:exits')->everyMinute()->withoutOverlapping();
 Schedule::command('attendance:auto-checkout')->everyFifteenMinutes();
+Schedule::command('attendance:reminders')->everyFiveMinutes()->withoutOverlapping();
 
 // Delete location pings older than 90 days (privacy + keep the table small).
 Schedule::call(fn () => \App\Models\LocationPing::where('created_at', '<', now()->subDays(90))->delete())->daily();
+
+// Delete notifications older than 90 days (see AppNotification::prunable).
+Schedule::command('model:prune', ['--model' => [\App\Models\AppNotification::class]])->daily();

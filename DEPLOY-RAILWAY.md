@@ -112,14 +112,20 @@ Click **Deploy**. When the deploy is green, **delete the `RUN_SEED` variable** (
 
 ## 6. Point the phone app to Railway
 
-In the `frontend` folder:
+In the `frontend` folder, set the address in `.env` (copy `.env.example` the first time):
+
+```
+API_URL=https://YOUR-DOMAIN/api/v1
+```
+
+Then build:
 
 ```powershell
-flutter build apk --release --dart-define=API_URL=https://YOUR-DOMAIN/api/v1
+flutter build apk --release
 ```
 
 The APK is in `frontend\build\app\outputs\flutter-apk\app-release.apk`. Install it on the employees' phones.
-For testing on your phone: `flutter run --dart-define=API_URL=https://YOUR-DOMAIN/api/v1`
+For testing on your phone: `flutter run`. The address is packed into the app, so rebuild after changing `.env`.
 
 ## Optional: push notifications
 

@@ -56,7 +56,7 @@ class SelfieService
             $attendance->user,
             'Selfie required',
             "Please take your selfie within {$responseMinutes} minutes.",
-            ['type' => 'selfie_request', 'selfie_request_id' => $request->id, 'due_at' => $request->due_at->toIso8601String()],
+            ['type' => 'selfie_request', 'selfie_request_id' => $request->id, 'minutes' => $responseMinutes, 'due_at' => $request->due_at->toIso8601String()],
         );
 
         return $request;

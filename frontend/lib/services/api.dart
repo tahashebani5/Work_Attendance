@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
 import '../config.dart';
 import '../i18n.dart';
@@ -40,6 +42,8 @@ class Api {
   String? _token;
   bool _ready = false;
 
+  static const _secretPaths = ['/auth/login', '/me/password'];
+
   bool get hasToken => _token != null;
 
   Future<void> init() async {
@@ -52,6 +56,15 @@ class Api {
       options.headers['Accept-Language'] = L10n.instance.lang;
       handler.next(options);
     }));
+    // Boxed request / response logs in the `flutter run` terminal. Debug builds only.
+    if (kDebugMode) {
+      _dio.interceptors.add(PrettyDioLogger(
+        requestBody: true,
+        maxWidth: 90,
+        // Never print passwords: the login and change-password requests are logged without their body.
+        filter: (options, args) => args.isResponse || !_secretPaths.any(options.path.endsWith),
+      ));
+    }
     _ready = true;
   }
 

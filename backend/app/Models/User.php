@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,19 +16,22 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use Audited, HasApiTokens, HasFactory, Notifiable;
 
     public const ROLE_ADMIN = 'admin';
 
     public const ROLE_EMPLOYEE = 'employee';
 
     protected $fillable = [
-        'name', 'email', 'password', 'role', 'employee_code', 'phone', 'department', 'job_title',
+        'name', 'email', 'password', 'role', 'employee_code', 'phone', 'department_id', 'job_title',
         'work_location_id', 'shift_id', 'selfie_policy_id', 'selfie_exempt', 'tracking_exempt',
-        'face_photo_path', 'is_active',
+        'face_photo_path', 'is_active', 'annual_leave_days',
     ];
 
     protected $hidden = ['password', 'remember_token'];
+
+    /** Cached result of isManager() for this request. */
+    private ?bool $managerCache = null;
 
     protected function casts(): array
     {
@@ -35,12 +41,35 @@ class User extends Authenticatable
             'selfie_exempt' => 'boolean',
             'tracking_exempt' => 'boolean',
             'is_active' => 'boolean',
+            'annual_leave_days' => 'integer',
         ];
     }
 
     public function isAdmin(): bool
     {
         return $this->role === self::ROLE_ADMIN;
+    }
+
+    /** An employee who manages at least one department. */
+    public function isManager(): bool
+    {
+        return $this->managerCache ??= ! $this->isAdmin() && $this->managedDepartments()->exists();
+    }
+
+    /** Admins, and managers (who only see their own departments). */
+    public function canUseAdminPanel(): bool
+    {
+        return $this->is_active && ($this->isAdmin() || $this->isManager());
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function managedDepartments(): HasMany
+    {
+        return $this->hasMany(Department::class, 'manager_id');
     }
 
     public function workLocation(): BelongsTo
@@ -78,6 +107,51 @@ class User extends Authenticatable
         return $this->hasMany(SelfieRequest::class);
     }
 
+    public function appNotifications(): HasMany
+    {
+        return $this->hasMany(AppNotification::class);
+    }
+
+    public function shiftAssignments(): HasMany
+    {
+        return $this->hasMany(ShiftAssignment::class);
+    }
+
+    public function employeeRequests(): HasMany
+    {
+        return $this->hasMany(EmployeeRequest::class);
+    }
+
+    /** Managers of this employee's department (who get team alerts). */
+    public function managers()
+    {
+        $managerId = $this->department?->manager_id;
+
+        return $managerId && $managerId !== $this->id ? User::whereKey($managerId)->where('is_active', true)->get() : collect();
+    }
+
+    /**
+     * Shift and work area on a given day: a dated assignment (rotation) wins over the default ones.
+     *
+     * @return array{shift: Shift|null, location: WorkLocation|null}
+     */
+    public function scheduleOn(CarbonInterface $date): array
+    {
+        $day = $date->toDateString();
+        $assignment = $this->relationLoaded('shiftAssignments')
+            ? $this->shiftAssignments->sortByDesc('starts_on')->first(fn (ShiftAssignment $a) => $a->covers($date))
+            : $this->shiftAssignments()->with('shift', 'workLocation')
+                ->whereDate('starts_on', '<=', $day)
+                ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $day))
+                ->latest('starts_on')
+                ->first();
+
+        return [
+            'shift' => $assignment?->shift ?? $this->shift,
+            'location' => $assignment?->workLocation ?? $this->workLocation,
+        ];
+    }
+
     /** The selfie policy that applies to this employee, or null when selfies are off for them. */
     public function effectiveSelfiePolicy(): ?SelfiePolicy
     {
@@ -103,5 +177,15 @@ class User extends Authenticatable
     public function scopeEmployees($query)
     {
         return $query->where('role', self::ROLE_EMPLOYEE);
+    }
+
+    /** Employees an admin-panel user may see: everyone for admins, their own departments for managers. */
+    public function scopeVisibleTo(Builder $query, User $viewer): Builder
+    {
+        if ($viewer->isAdmin()) {
+            return $query;
+        }
+
+        return $query->whereIn('department_id', $viewer->managedDepartments()->select('id'));
     }
 }

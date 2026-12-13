@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEmployee;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SelfieRequest extends Model
 {
+    use BelongsToEmployee;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_TAKEN = 'taken';

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEmployee;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,11 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Attendance extends Model
 {
+    use BelongsToEmployee;
+
     protected $fillable = [
         'user_id', 'work_location_id', 'shift_id', 'work_date',
-        'check_in_at', 'check_in_lat', 'check_in_lng', 'check_in_accuracy', 'check_in_selfie',
+        'check_in_at', 'check_in_lat', 'check_in_lng', 'check_in_accuracy', 'check_in_selfie', 'check_in_method', 'check_in_face_score',
         'check_out_at', 'check_out_lat', 'check_out_lng', 'check_out_accuracy', 'check_out_selfie', 'auto_checked_out',
-        'status', 'late_minutes', 'worked_minutes', 'outside_minutes',
+        'status', 'late_minutes', 'worked_minutes', 'outside_minutes', 'overtime_minutes', 'corrected',
         'next_selfie_at', 'last_ping_at', 'signal_lost_at',
     ];
 
@@ -31,6 +34,8 @@ class Attendance extends Model
             'check_out_lat' => 'float',
             'check_out_lng' => 'float',
             'auto_checked_out' => 'boolean',
+            'corrected' => 'boolean',
+            'check_in_face_score' => 'float',
         ];
     }
 

@@ -6,6 +6,9 @@ import '../i18n.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/ui.dart';
+import 'change_password_screen.dart';
+import 'stats_screen.dart';
+import 'team_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -35,7 +38,7 @@ class ProfileScreen extends StatelessWidget {
     Widget row(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 14, color: AppColors.muted))),
+            Expanded(child: Text(label, style: TextStyle(fontSize: 14, color: AppColors.muted))),
             Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
           ]),
         );
@@ -48,28 +51,54 @@ class ProfileScreen extends StatelessWidget {
             child: Container(
               width: 80,
               height: 80,
-              decoration: const BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
               alignment: Alignment.center,
-              child: Text(initials(p.name), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+              child: Text(initials(p.name), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
             ),
           ),
           const SizedBox(height: 12),
           Text(p.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-          if (p.jobTitle != null) Text(p.jobTitle!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+          if (p.jobTitle != null) Text(p.jobTitle!, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: AppColors.muted)),
           const SizedBox(height: 24),
           AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Column(children: [
               row(tr('employeeCode'), p.employeeCode ?? '—'),
-              const Divider(height: 1, color: AppColors.divider),
+              if (p.department != null) ...[
+                Divider(height: 1, color: AppColors.divider),
+                row(tr('department'), p.department!),
+              ],
+              Divider(height: 1, color: AppColors.divider),
               row(tr('workArea'), p.area?.name ?? tr('notAssigned')),
-              const Divider(height: 1, color: AppColors.divider),
+              Divider(height: 1, color: AppColors.divider),
               row(tr('shift'), p.shift == null ? tr('notAssigned') : '${p.shift!.startTime} – ${p.shift!.endTime}'),
             ]),
           ),
           const SizedBox(height: 14),
           AppCard(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(children: [
+              _Link(icon: Icons.insights_outlined, label: tr('myStats'), onTap: () => StatsScreen.open(context)),
+              if (p.isManager) _Link(icon: Icons.groups_outlined, label: tr('myTeam'), onTap: () => TeamScreen.open(context)),
+              _Link(icon: Icons.lock_outline, label: tr('changePassword'), onTap: () => ChangePasswordScreen.open(context)),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          AppCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('appearance'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: ThemeMode.system, label: Text(tr('themeSystem'))),
+                  ButtonSegment(value: ThemeMode.light, label: Text(tr('themeLight'))),
+                  ButtonSegment(value: ThemeMode.dark, label: Text(tr('themeDark'))),
+                ],
+                selected: {context.watch<ThemeController>().mode},
+                onSelectionChanged: (s) => context.read<ThemeController>().setMode(s.first),
+              ),
+              const SizedBox(height: 18),
               Text(tr('language'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),
               SegmentedButton<String>(
@@ -88,17 +117,36 @@ class ProfileScreen extends StatelessWidget {
             color: AppColors.primaryTint,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(children: [
-              const IconBubble(icon: Icons.shield_outlined, background: Colors.white, color: AppColors.primary),
+              IconBubble(icon: Icons.shield_outlined, background: AppColors.card, color: AppColors.primary),
               const SizedBox(width: 14),
-              Expanded(child: Text(tr('trackingNote'), style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.primaryText))),
+              Expanded(child: Text(tr('trackingNote'), style: TextStyle(fontSize: 14, height: 1.4, color: AppColors.primaryText))),
             ]),
           ),
           const SizedBox(height: 24),
           PillButton(label: tr('logout'), icon: Icons.logout, outlined: true, onPressed: () => _logout(context)),
           const SizedBox(height: 12),
-          Text('v${AppConfig.appVersion}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          Text('v${AppConfig.appVersion}', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppColors.muted)),
         ],
       ),
+    );
+  }
+}
+
+class _Link extends StatelessWidget {
+  const _Link({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return ListTile(
+      leading: IconBubble(icon: icon, background: AppColors.primaryTint, color: AppColors.primary, size: 38, round: false),
+      title: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+      trailing: Icon(rtl ? Icons.chevron_left : Icons.chevron_right, color: AppColors.muted),
+      onTap: onTap,
     );
   }
 }

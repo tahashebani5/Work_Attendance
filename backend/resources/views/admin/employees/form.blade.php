@@ -16,7 +16,7 @@
     </div>
 </header>
 
-<form id="employeeForm" method="POST" action="{{ $employee->exists ? route('admin.employees.update', $employee) : route('admin.employees.store') }}" class="cols">
+<form id="employeeForm" method="POST" enctype="multipart/form-data" action="{{ $employee->exists ? route('admin.employees.update', $employee) : route('admin.employees.store') }}" class="cols">
     @csrf
     @if ($employee->exists) @method('PUT') @endif
 
@@ -30,8 +30,27 @@
                 <label class="f">{{ __('Password') }}<input type="password" name="password" {{ $employee->exists ? '' : 'required' }} autocomplete="new-password">
                     <span class="help">{{ $employee->exists ? __('Leave empty to keep the current password') : __('At least 6 characters') }}</span></label>
                 <label class="f">{{ __('Phone number') }}<input type="tel" name="phone" value="{{ old('phone', $employee->phone) }}"></label>
-                <label class="f">{{ __('Department') }}<input name="department" value="{{ old('department', $employee->department) }}"></label>
+                <label class="f">{{ __('Department') }}
+                    <select name="department_id"><option value="">{{ __('— none —') }}</option>
+                        @foreach ($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id', $employee->department_id) == $d->id)>{{ $d->name }}</option>@endforeach
+                    </select>
+                    @if ($departments->isEmpty())<span class="help"><a href="{{ route('admin.departments.index') }}">{{ __('Create departments') }}</a></span>@endif</label>
                 <label class="f">{{ __('Job title') }}<input name="job_title" value="{{ old('job_title', $employee->job_title) }}"></label>
+                <label class="f">{{ __('Annual leave days per year') }}<input type="number" name="annual_leave_days" min="0" max="365" value="{{ old('annual_leave_days', $employee->annual_leave_days ?? 21) }}" required></label>
+            </div>
+        </section>
+
+        <section class="card">
+            <div><h2>{{ __('Reference photo') }}</h2><span class="hint">{{ __('A clear photo of the face, looking at the camera. Every selfie is compared with it when face matching is turned on.') }}</span></div>
+            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+                @if ($employee->face_photo_path)
+                    <img src="{{ route('admin.photo', ['path' => $employee->face_photo_path]) }}" alt="{{ __('Reference photo') }}" style="width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">
+                @else
+                    <div class="muted" style="width:96px;height:96px;border:1px dashed var(--input);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:12px;text-align:center">{{ __('No photo') }}</div>
+                @endif
+                <label class="f" style="flex:1;min-width:220px">{{ $employee->face_photo_path ? __('Replace photo') : __('Upload photo') }}
+                    <input type="file" name="face_photo" accept="image/*" style="height:auto;padding:8px">
+                    <span class="help">{{ __('JPG or PNG, up to 5 MB.') }}</span></label>
             </div>
         </section>
 
@@ -80,7 +99,9 @@
                     <td>{{ $d->platform ?? '—' }}</td>
                     <td>{{ $d->app_version ?? '—' }}</td>
                     <td>{{ $d->last_seen_at?->diffForHumans() ?? '—' }}</td>
-                    <td>@if ($d->is_approved)<span class="pill g"><i></i>{{ __('Approved') }}</span>@else<span class="pill o"><i></i>{{ __('Waiting for approval') }}</span>@endif</td>
+                    <td>@if ($d->is_approved)<span class="pill g"><i></i>{{ __('Approved') }}</span>@else<span class="pill o"><i></i>{{ __('Waiting for approval') }}</span>@endif
+                        @if ($d->is_rooted)<span class="pill r" title="{{ __('The phone is rooted or jailbroken: security checks can be bypassed on it.') }}"><i></i>{{ __('Rooted') }}</span>@endif
+                        @if ($d->is_emulator)<span class="pill r"><i></i>{{ __('Emulator') }}</span>@endif</td>
                     <td class="end" style="white-space:nowrap">
                         @unless ($d->is_approved)
                             <form class="inline" method="POST" action="{{ route('admin.devices.approve', $d) }}">@csrf<button class="b1 bs">{{ __('Approve') }}</button></form>
@@ -94,6 +115,38 @@
             </tbody>
         </table>
     </div>
+</section>
+
+<section class="card" id="schedule">
+    <div><h2>{{ __('Shift schedule') }}</h2><span class="hint">{{ __('For rotations: between these dates the employee works this shift (and area) instead of the default ones above.') }}</span></div>
+    <div class="scroll" style="border:1px solid var(--line);border-radius:10px">
+        <table class="t">
+            <thead><tr><th>{{ __('From') }}</th><th>{{ __('To') }}</th><th>{{ __('Shift') }}</th><th>{{ __('Work area') }}</th><th>{{ __('Note') }}</th><th class="end"></th></tr></thead>
+            <tbody>
+            @forelse ($employee->shiftAssignments->sortByDesc('starts_on') as $a)
+                <tr @if ($a->covers(today())) style="background:#F8FAFF" @endif>
+                    <td>{{ $a->starts_on->format('Y-m-d') }}</td>
+                    <td>{{ $a->ends_on?->format('Y-m-d') ?? __('Until changed') }}</td>
+                    <td>{{ $a->shift?->label() }}</td>
+                    <td>{{ $a->workLocation?->name ?? __('Default area') }}</td>
+                    <td>{{ $a->note ?? '' }} @if ($a->covers(today()))<span class="pill bl">{{ __('Today') }}</span>@endif</td>
+                    <td class="end"><form class="inline" method="POST" action="{{ route('admin.assignments.destroy', $a) }}" onsubmit="return confirm('{{ __('Remove this schedule?') }}')">@csrf @method('DELETE')<button class="b2 bs danger">{{ __('Remove') }}</button></form></td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="muted">{{ __('No dated shifts. The default shift is used every day.') }}</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    <form method="POST" action="{{ route('admin.assignments.store', $employee) }}" class="grid2" style="align-items:end">
+        @csrf
+        <label class="f">{{ __('From') }}<input type="date" name="starts_on" required></label>
+        <label class="f">{{ __('To') }}<input type="date" name="ends_on"><span class="help">{{ __('Leave empty: until changed.') }}</span></label>
+        <label class="f">{{ __('Shift') }}<select name="shift_id" required>@foreach ($shifts as $s)<option value="{{ $s->id }}">{{ $s->label() }}</option>@endforeach</select></label>
+        <label class="f">{{ __('Work area') }}<select name="work_location_id"><option value="">{{ __('Default area') }}</option>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->name }}</option>@endforeach</select></label>
+        <label class="f">{{ __('Note') }}<input name="note" maxlength="191" placeholder="{{ __('Night rotation') }}"></label>
+        <div><button class="b1" type="submit">{{ __('Add to schedule') }}</button></div>
+    </form>
 </section>
 @endif
 @endsection

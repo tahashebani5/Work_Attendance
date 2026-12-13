@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\AttendanceService;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +14,13 @@ class AuthController extends ApiController
 {
     public function __construct(private AttendanceService $attendance) {}
 
-    /** Login with email OR employee code. */
+    /**
+     * Login with email OR employee code.
+     *
+     * Registers the phone (device_uid) on first use; a second phone waits for admin approval.
+     *
+     * @unauthenticated
+     */
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -24,6 +31,8 @@ class AuthController extends ApiController
             'model' => ['nullable', 'string', 'max:191'],
             'app_version' => ['nullable', 'string', 'max:50'],
             'fcm_token' => ['nullable', 'string'],
+            'is_rooted' => ['nullable', 'boolean'],
+            'is_emulator' => ['nullable', 'boolean'],
         ]);
 
         $user = User::query()
@@ -72,5 +81,25 @@ class AuthController extends ApiController
             ->update(['fcm_token' => $data['fcm_token']]);
 
         return response()->json(['message' => 'Saved.']);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'max:100', 'confirmed', 'different:current_password'],
+        ]);
+
+        $user = $request->user();
+        if (! Hash::check($data['current_password'], $user->password)) {
+            return response()->json(['message' => 'The current password is wrong.', 'errors' => ['current_password' => ['The current password is wrong.']]], 422);
+        }
+
+        $user->forceFill(['password' => $data['password']])->save();
+        // Sign out every other phone session; keep this one.
+        $user->tokens()->whereKeyNot($user->currentAccessToken()->getKey())->delete();
+        AuditLog::record('password_changed', $user, [], $user->name);
+
+        return response()->json(['message' => 'Password changed.']);
     }
 }

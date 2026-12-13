@@ -77,7 +77,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
                 <div>
                     <h2>{{ __('Positions now · :area', ['area' => $map['area']['name']]) }}</h2>
-                    <span class="sub">{{ __('Work area radius :r m · :n employees on this site', ['r' => $map['area']['r'], 'n' => $map['employees']]) }}</span>
+                    <span class="sub">{{ ! empty($map['area']['polygon']) ? __(':n employees on this site', ['n' => $map['employees']]) : __('Work area radius :r m · :n employees on this site', ['r' => $map['area']['r'], 'n' => $map['employees']]) }}</span>
                 </div>
                 <div class="legend">
                     <span><i style="background:#16A34A"></i>{{ __('In area :n', ['n' => $map['counts']['inside'] ?? 0]) }}</span>
@@ -117,7 +117,7 @@
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
             <div class="segs" role="group" aria-label="{{ __('Filter by status') }}" id="statusFilter">
-                @foreach (['all' => __('All'), 'inside' => __('In area'), 'outside' => __('Outside'), 'late' => __('Late'), 'absent' => __('Absent'), 'checked_out' => __('Checked out')] as $key => $label)
+                @foreach (['all' => __('All'), 'inside' => __('In area'), 'outside' => __('Outside'), 'late' => __('Late'), 'absent' => __('Absent'), 'checked_out' => __('Checked out'), 'away' => __('Leave / holiday')] as $key => $label)
                     <button type="button" data-filter="{{ $key }}" class="{{ $key === 'all' ? 'on' : '' }}" aria-pressed="{{ $key === 'all' ? 'true' : 'false' }}">{{ $label }} {{ $counts[$key] }}</button>
                 @endforeach
             </div>
@@ -149,7 +149,7 @@
                             <div><b>{{ $u->name }}</b><span class="sub">{{ collect([$u->employee_code, $u->workLocation?->name, $u->tracking_exempt ? __('No exit alerts') : null])->filter()->join(' · ') }}</span></div>
                         </div>
                     </th>
-                    <td>{{ $u->shift ? $u->shift->name.' · '.substr($u->shift->start_time, 0, 5).'–'.substr($u->shift->end_time, 0, 5) : '—' }}</td>
+                    <td>{{ $row['shift'] ? $row['shift']->name.' · '.substr($row['shift']->start_time, 0, 5).'–'.substr($row['shift']->end_time, 0, 5) : '—' }}</td>
                     <td>@include('admin.partials.status-pill', ['row' => $row])</td>
                     <td class="num">{{ $a?->check_in_at?->format('H:i') ?? '—' }}</td>
                     <td class="num muted">{{ $a?->check_out_at?->format('H:i') ?? '—' }}{{ $a?->auto_checked_out ? ' '.__('(auto)') : '' }}</td>
@@ -160,7 +160,7 @@
                     <td class="end">@if ($a)<a class="b2 bs" href="{{ route('admin.reports.show', $a) }}">{{ __('Details') }}</a>@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="muted">{{ __('No employees yet.') }} <a href="{{ route('admin.employees.create') }}">{{ __('Add employee') }}</a></td></tr>
+                <tr><td colspan="7" class="muted">{{ __('No employees yet.') }} @if (auth()->user()->isAdmin())<a href="{{ route('admin.employees.create') }}">{{ __('Add employee') }}</a>@endif</td></tr>
             @endforelse
             </tbody>
         </table>
@@ -178,7 +178,8 @@
         const a = data.area;
         const map = L.map('map', { scrollWheelZoom: false }).setView([a.lat, a.lng], 17);
         osmLayer().addTo(map);
-        const circle = L.circle([a.lat, a.lng], { radius: a.r, color: '#2563EB', weight: 2, fillOpacity: .12 }).addTo(map);
+        const style = { color: '#2563EB', weight: 2, fillOpacity: .12 };
+        const circle = (a.polygon ? L.polygon(a.polygon, style) : L.circle([a.lat, a.lng], Object.assign({ radius: a.r }, style))).addTo(map);
         const bounds = circle.getBounds();
         const colors = { inside: '#16A34A', outside: '#DC2626', nosignal: '#FFFFFF' };
         data.points.forEach(p => {

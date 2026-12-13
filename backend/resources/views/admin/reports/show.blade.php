@@ -39,11 +39,13 @@
     <section class="card narrow">
         <h2>{{ __('Selfies') }}</h2>
         <div class="gallery" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">
-            @foreach ([__('Check-in') => [$a->check_in_selfie, $a->check_in_at], __('Check-out') => [$a->check_out_selfie, $a->check_out_at]] as $label => [$path, $time])
+            @foreach ([__('Check-in') => [$a->check_in_selfie, $a->check_in_at, $a->check_in_face_score], __('Check-out') => [$a->check_out_selfie, $a->check_out_at, null]] as $label => [$path, $time, $score])
                 @if ($path)
                     <figure class="shot" style="margin:0">
                         <a href="{{ route('admin.photo', ['path' => $path]) }}" target="_blank"><img src="{{ route('admin.photo', ['path' => $path]) }}" alt="{{ $label }}" style="aspect-ratio:3/4"></a>
-                        <figcaption class="meta"><b>{{ $label }} · {{ $time?->format('H:i') }}</b></figcaption>
+                        <figcaption class="meta"><b>{{ $label }} · {{ $time?->format('H:i') }}</b>
+                            <div class="tags">@include('admin.partials.face-pill', ['score' => $score])
+                                @if ($label === __('Check-in') && $a->check_in_method !== 'gps')<span class="pill bl"><i></i>{{ ['qr' => __('QR kiosk'), 'field_work' => __('Field work'), 'correction' => __('Corrected')][$a->check_in_method] ?? $a->check_in_method }}</span>@endif</div></figcaption>
                     </figure>
                 @endif
             @endforeach
@@ -59,6 +61,7 @@
                             @if ($s->status === 'taken')
                                 @if ($s->inside_area)<span class="pill g"><i></i>{{ __('In area') }}</span>@else<span class="pill r"><i></i>{{ __('Outside area') }}</span>@endif
                                 @if ($s->liveness_passed)<span class="pill bl"><i></i>{{ __('Live') }}</span>@endif
+                                @include('admin.partials.face-pill', ['score' => $s->face_match_score])
                             @endif
                         </div>
                     </figcaption>

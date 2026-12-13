@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureFullAdmin;
 use App\Http\Middleware\EnsureIsAdmin;
 use App\Http\Middleware\EnsureKnownDevice;
 use App\Http\Middleware\SetLocale;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [SetLocale::class]);
         $middleware->alias([
             'admin' => EnsureIsAdmin::class,
+            'admin.full' => EnsureFullAdmin::class,
             'device' => EnsureKnownDevice::class,
         ]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('admin.login'));

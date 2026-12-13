@@ -59,7 +59,7 @@ class DatabaseSeeder extends Seeder
             'password' => 'password',
             'role' => User::ROLE_EMPLOYEE,
             'job_title' => 'Accountant',
-            'department' => 'Finance',
+            'department_id' => \App\Models\Department::firstOrCreate(['name' => 'Finance'])->id,
             'work_location_id' => $office->id,
             'shift_id' => $shift->id,
             'is_active' => true,

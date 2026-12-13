@@ -10,7 +10,7 @@ class Notifications {
 
   static final _plugin = FlutterLocalNotificationsPlugin();
 
-  /// Called when the user taps a notification. Payload: 'selfie', 'exit' or 'home'.
+  /// Called when the user taps a notification. Payload: 'selfie', 'exit', 'notifications' or 'home'.
   static NotificationTapHandler? onTap;
 
   /// Payload of the notification that opened the app (if any).

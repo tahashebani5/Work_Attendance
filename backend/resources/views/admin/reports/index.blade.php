@@ -17,9 +17,10 @@
                 @foreach ($employees as $e)<option value="{{ $e->id }}" @selected(request('user_id') == $e->id)>{{ $e->name }}</option>@endforeach
             </select></label>
         <button class="b2" type="submit">{{ __('Show') }}</button>
-        <button class="b1" type="submit" name="export" value="csv">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>
-            {{ __('Export to Excel') }}</button>
+        <button class="b2" type="submit" name="export" value="csv">CSV</button>
+        <button class="b2" type="submit" name="export" value="xlsx">Excel</button>
+        <button class="b2" type="submit" name="export" value="pdf">PDF</button>
+        <a class="b1" href="{{ route('admin.reports.monthly') }}">{{ __('Monthly report') }}</a>
     </form>
 </header>
 

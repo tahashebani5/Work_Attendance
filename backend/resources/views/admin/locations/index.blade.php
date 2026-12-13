@@ -20,7 +20,9 @@
                     <th scope="row"><b style="color:var(--text);font-weight:600">{{ $l->name }}</b></th>
                     <td>{{ $l->address ?? '—' }}</td>
                     <td class="num"><a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{ $l->latitude }}&mlon={{ $l->longitude }}#map=18/{{ $l->latitude }}/{{ $l->longitude }}">{{ number_format($l->latitude, 5) }}, {{ number_format($l->longitude, 5) }}</a></td>
-                    <td class="num">{{ $l->radius_meters }} {{ __('m') }}</td>
+                    <td class="num">{{ $l->hasPolygon() ? __('Drawn shape') : $l->radius_meters.' '.__('m') }}
+                        @if ($l->require_wifi)<span class="pill bl"><i></i>{{ __('Wi-Fi') }}</span>@endif
+                        @if ($l->kiosk_token)<span class="pill bl"><i></i>{{ __('QR kiosk') }}</span>@endif</td>
                     <td class="num">{{ $l->users_count }}</td>
                     <td>@if ($l->is_active)<span class="pill g"><i></i>{{ __('Active') }}</span>@else<span class="pill n"><i></i>{{ __('Off') }}</span>@endif</td>
                     <td class="end" style="white-space:nowrap">

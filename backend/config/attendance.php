@@ -27,4 +27,25 @@ return [
 
     // Where selfies are stored (private disk, served only to admins / the owner).
     'selfie_disk' => env('ATTENDANCE_SELFIE_DISK', 'local'),
+
+    // Overtime counts only when the employee stays at least this many minutes after the shift end.
+    'overtime_min_minutes' => (int) env('ATTENDANCE_OVERTIME_MIN_MINUTES', 15),
+
+    // Refuse check-in from rooted / jailbroken phones and emulators (they are always flagged in the admin panel).
+    'block_rooted_devices' => (bool) env('ATTENDANCE_BLOCK_ROOTED_DEVICES', false),
+
+    // Push reminders: before the shift starts, and after it ends while still checked in.
+    'shift_reminder_minutes' => (int) env('ATTENDANCE_SHIFT_REMINDER_MINUTES', 15),
+    'checkout_reminder_minutes' => (int) env('ATTENDANCE_CHECKOUT_REMINDER_MINUTES', 30),
+
+    // Compare every selfie with the employee's reference photo. See App\Services\FaceMatcher.
+    'face_match' => [
+        'driver' => env('FACE_MATCH_DRIVER', 'none'), // none | rekognition | http
+        'threshold' => (float) env('FACE_MATCH_THRESHOLD', 80), // below this score the selfie is flagged
+        'http_url' => env('FACE_MATCH_URL'),
+        'http_token' => env('FACE_MATCH_TOKEN'),
+        'aws_key' => env('AWS_ACCESS_KEY_ID'),
+        'aws_secret' => env('AWS_SECRET_ACCESS_KEY'),
+        'aws_region' => env('AWS_DEFAULT_REGION', 'eu-west-1'),
+    ],
 ];

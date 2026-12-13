@@ -20,6 +20,7 @@
                 <option value="taken" @selected(request('status') === 'taken')>{{ __('Sent') }}</option>
                 <option value="missed" @selected(request('status') === 'missed')>{{ __('Missed') }}</option>
                 <option value="outside" @selected(request('status') === 'outside')>{{ __('Outside area') }}</option>
+                <option value="face" @selected(request('status') === 'face')>{{ __('Face mismatch') }}</option>
                 <option value="pending" @selected(request('status') === 'pending')>{{ __('Waiting') }}</option>
             </select></label>
         <a class="b2" href="{{ route('admin.selfies.index') }}">{{ __('Clear filters') }}</a>
@@ -43,6 +44,7 @@
                     @if ($s->status === 'taken')
                         @if ($s->inside_area)<span class="pill g"><i></i>{{ __('In area') }}</span>@else<span class="pill r"><i></i>{{ __('Outside area') }}</span>@endif
                         @if ($s->liveness_passed)<span class="pill bl"><i></i>{{ __('Live') }}</span>@else<span class="pill o"><i></i>{{ __('No smile check') }}</span>@endif
+                        @include('admin.partials.face-pill', ['score' => $s->face_match_score])
                     @elseif ($s->status === 'missed')
                         <span class="pill r"><i></i>{{ __('Missed') }}</span>
                     @else

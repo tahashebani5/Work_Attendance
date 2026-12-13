@@ -3,9 +3,14 @@
 namespace App\Services;
 
 use App\Models\Attendance;
+use App\Models\AuditLog;
 use App\Models\Device;
+use App\Models\EmployeeRequest;
+use App\Models\Shift;
 use App\Models\User;
+use App\Models\WorkLocation;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -15,19 +20,22 @@ class AttendanceService
         private GeoService $geo,
         private SelfieService $selfies,
         private LocationTracker $tracker,
+        private KioskCode $kiosk,
+        private FaceMatcher $faces,
     ) {}
 
     /**
      * @param  array{latitude: float, longitude: float, accuracy: float|null, is_mocked: bool}  $position
+     * @param  array{qr_code?: string|null, wifi_bssid?: string|null, device?: Device|null}  $proof
      */
-    public function checkIn(User $user, array $position, UploadedFile $selfie): Attendance
+    public function checkIn(User $user, array $position, UploadedFile $selfie, array $proof = []): Attendance
     {
-        [$location, $shift] = $this->assignment($user);
-        $this->assertTrustedPosition($position);
-        $this->assertInside($location, $position, 'check in');
-
         $now = CarbonImmutable::now();
         $today = $now->startOfDay();
+        [$location, $shift] = $this->assignment($user, $today);
+
+        $this->assertTrustedDevice($proof['device'] ?? null);
+        $method = $this->assertAtWork($user, $location, $position, $proof, 'check in', $now);
 
         if (! $shift->worksOn($today)) {
             throw new AttendanceException('Today is not a working day in your shift.', 'not_work_day');
@@ -48,11 +56,9 @@ class AttendanceService
             throw new AttendanceException('You have already checked in today.', 'already_checked_in');
         }
 
-        $lateMinutes = $now->gt($start->addMinutes($shift->grace_minutes))
-            ? (int) $start->diffInMinutes($now)
-            : 0;
+        $lateMinutes = $this->lateMinutes($shift, $today, $now);
 
-        return DB::transaction(function () use ($user, $location, $shift, $position, $selfie, $now, $today, $lateMinutes) {
+        $attendance = DB::transaction(function () use ($user, $location, $shift, $position, $selfie, $now, $today, $lateMinutes, $method) {
             $attendance = $user->attendances()->create([
                 'work_location_id' => $location->id,
                 'shift_id' => $shift->id,
@@ -62,30 +68,36 @@ class AttendanceService
                 'check_in_lng' => $position['longitude'],
                 'check_in_accuracy' => $position['accuracy'],
                 'check_in_selfie' => $this->selfies->storePhoto($selfie, $user->id, 'checkin'),
+                'check_in_method' => $method,
                 'status' => $lateMinutes > 0 ? 'late' : 'on_time',
                 'late_minutes' => $lateMinutes,
                 'last_ping_at' => $now,
             ]);
 
             $attendance->setRelation('user', $user);
+            $attendance->setRelation('workLocation', $location);
             $attendance->update(['next_selfie_at' => $this->selfies->nextSelfieTime($attendance)]);
             $this->tracker->record($attendance, $position, 'check_in');
 
             return $attendance;
         });
+
+        $this->faces->scoreLater($user->face_photo_path, $attendance->check_in_selfie,
+            fn (float $score) => Attendance::whereKey($attendance->id)->update(['check_in_face_score' => $score]));
+
+        return $attendance;
     }
 
-    public function checkOut(User $user, array $position, ?UploadedFile $selfie): Attendance
+    public function checkOut(User $user, array $position, ?UploadedFile $selfie, array $proof = []): Attendance
     {
-        $attendance = $user->attendances()->open()->latest('check_in_at')->first();
+        $attendance = $user->attendances()->open()->with('workLocation', 'shift')->latest('check_in_at')->first();
 
         if (! $attendance) {
             throw new AttendanceException('You are not checked in.', 'not_checked_in');
         }
 
-        [$location] = $this->assignment($user);
-        $this->assertTrustedPosition($position);
-        $this->assertInside($location, $position, 'check out');
+        $location = $attendance->workLocation ?? $this->assignment($user, CarbonImmutable::parse($attendance->work_date))[0];
+        $this->assertAtWork($user, $location, $position, $proof, 'check out', CarbonImmutable::now());
 
         return DB::transaction(function () use ($attendance, $position, $selfie, $user) {
             $this->tracker->closeOngoingExit($attendance, now());
@@ -97,6 +109,7 @@ class AttendanceService
                 'check_out_accuracy' => $position['accuracy'],
                 'check_out_selfie' => $selfie ? $this->selfies->storePhoto($selfie, $user->id, 'checkout') : null,
                 'worked_minutes' => (int) $attendance->check_in_at->diffInMinutes(now()),
+                'overtime_minutes' => $this->overtimeMinutes($attendance->shift, $attendance->work_date, now()),
                 'next_selfie_at' => null,
             ]);
 
@@ -117,10 +130,71 @@ class AttendanceService
             'check_out_at' => $end,
             'auto_checked_out' => true,
             'worked_minutes' => (int) $attendance->check_in_at->diffInMinutes($end),
+            'overtime_minutes' => 0,
             'next_selfie_at' => null,
         ]);
 
         $attendance->selfieRequests()->where('status', 'pending')->update(['status' => 'missed']);
+    }
+
+    /**
+     * Apply an approved correction: set the check-in and/or check-out time of a day,
+     * creating the day when the employee never checked in.
+     */
+    public function applyCorrection(EmployeeRequest $request): Attendance
+    {
+        $user = $request->user;
+        $date = CarbonImmutable::parse($request->starts_on->toDateString());
+        $schedule = $user->scheduleOn($date);
+        $shift = $schedule['shift'];
+        $location = $schedule['location'];
+
+        $attendance = $user->attendances()->whereDate('work_date', $date)->first();
+        $before = $attendance?->only(['check_in_at', 'check_out_at']);
+
+        $checkIn = $request->start_time ? CarbonImmutable::parse($date->toDateString().' '.$request->start_time) : $attendance?->check_in_at;
+        $checkOut = $request->end_time ? CarbonImmutable::parse($date->toDateString().' '.$request->end_time) : $attendance?->check_out_at;
+        if ($checkIn && $checkOut && $checkOut->lessThanOrEqualTo($checkIn)) {
+            $checkOut = $checkOut->addDay(); // night shift
+        }
+
+        if (! $checkIn) {
+            throw new AttendanceException('A check-in time is needed for a day with no attendance.', 'correction_needs_check_in');
+        }
+
+        $late = $shift ? $this->lateMinutes($shift, $date, CarbonImmutable::parse($checkIn)) : 0;
+
+        $data = [
+            'check_in_at' => $checkIn,
+            'check_out_at' => $checkOut,
+            'status' => $late > 0 ? 'late' : 'on_time',
+            'late_minutes' => $late,
+            'worked_minutes' => $checkOut ? (int) CarbonImmutable::parse($checkIn)->diffInMinutes($checkOut) : null,
+            'overtime_minutes' => $checkOut ? $this->overtimeMinutes($shift, $date, $checkOut) : 0,
+            'auto_checked_out' => false,
+            'corrected' => true,
+            'next_selfie_at' => $checkOut ? null : $attendance?->next_selfie_at,
+        ];
+
+        if ($attendance) {
+            $attendance->update($data);
+        } else {
+            $attendance = $user->attendances()->create($data + [
+                'work_location_id' => $location?->id,
+                'shift_id' => $shift?->id,
+                'work_date' => $date->toDateString(),
+                'check_in_lat' => $location?->latitude ?? 0,
+                'check_in_lng' => $location?->longitude ?? 0,
+                'check_in_method' => 'correction',
+            ]);
+        }
+
+        AuditLog::record('corrected', $attendance, [
+            'check_in_at' => [$before['check_in_at'] ?? null, $attendance->check_in_at?->format('Y-m-d H:i')],
+            'check_out_at' => [$before['check_out_at'] ?? null, $attendance->check_out_at?->format('Y-m-d H:i')],
+        ], $user->name.' · '.$date->toDateString());
+
+        return $attendance;
     }
 
     /**
@@ -141,6 +215,8 @@ class AttendanceService
             'platform' => $data['platform'] ?? $device->platform,
             'model' => $data['model'] ?? $device->model,
             'app_version' => $data['app_version'] ?? $device->app_version,
+            'is_rooted' => (bool) ($data['is_rooted'] ?? $device->is_rooted),
+            'is_emulator' => (bool) ($data['is_emulator'] ?? $device->is_emulator),
             'fcm_token' => $data['fcm_token'] ?? $device->fcm_token,
             'last_seen_at' => now(),
         ])->save();
@@ -148,11 +224,31 @@ class AttendanceService
         return $device;
     }
 
-    /** @return array{0: \App\Models\WorkLocation, 1: \App\Models\Shift} */
-    private function assignment(User $user): array
+    public function lateMinutes(Shift $shift, CarbonInterface $day, CarbonInterface $at): int
     {
-        $location = $user->workLocation;
-        $shift = $user->shift;
+        $start = $shift->startsAt($day);
+
+        return $at->gt($start->addMinutes($shift->grace_minutes)) ? (int) $start->diffInMinutes($at) : 0;
+    }
+
+    public function overtimeMinutes(?Shift $shift, CarbonInterface $day, CarbonInterface $checkOut): int
+    {
+        if (! $shift) {
+            return 0;
+        }
+
+        $end = $shift->endsAt(CarbonImmutable::parse($day->toDateString()));
+        $extra = $checkOut->gt($end) ? (int) $end->diffInMinutes($checkOut) : 0;
+
+        return $extra >= config('attendance.overtime_min_minutes') ? $extra : 0;
+    }
+
+    /** @return array{0: WorkLocation, 1: Shift} */
+    private function assignment(User $user, CarbonInterface $day): array
+    {
+        $schedule = $user->scheduleOn($day);
+        $location = $schedule['location'];
+        $shift = $schedule['shift'];
 
         if (! $location || ! $location->is_active) {
             throw new AttendanceException('You are not assigned to a work location. Contact your admin.', 'no_location');
@@ -165,28 +261,60 @@ class AttendanceService
         return [$location, $shift];
     }
 
-    private function assertTrustedPosition(array $position): void
+    private function assertTrustedDevice(?Device $device): void
+    {
+        if ($device && config('attendance.block_rooted_devices') && ($device->is_rooted || $device->is_emulator)) {
+            throw new AttendanceException('This phone is rooted, jailbroken or an emulator. Attendance is not allowed from it.', 'rooted_device', 403);
+        }
+    }
+
+    /**
+     * The employee must prove they are at work: a valid kiosk QR code of their area, or a trusted GPS
+     * position inside the area. Approved field work for the day removes the area check.
+     * Areas that require Wi-Fi also need the phone to be on one of the area's access points.
+     *
+     * @return string how presence was proven: gps | qr | field_work
+     */
+    private function assertAtWork(User $user, WorkLocation $location, array $position, array $proof, string $action, CarbonInterface $now): string
     {
         if (config('attendance.block_mock_location') && $position['is_mocked']) {
             throw new AttendanceException('Fake location detected. Turn off any fake GPS app and try again.', 'mock_location', 403);
         }
 
-        $max = config('attendance.max_gps_accuracy');
+        if (! empty($proof['qr_code'])) {
+            $qrLocation = $this->kiosk->verify($proof['qr_code']);
+            if (! $qrLocation || $qrLocation->id !== $location->id) {
+                throw new AttendanceException('This QR code is not valid or has expired. Scan the code on the kiosk again.', 'invalid_qr');
+            }
 
+            return 'qr';
+        }
+
+        $fieldWork = EmployeeRequest::outsideAllowed($user, $now);
+        if ($fieldWork?->type === EmployeeRequest::TYPE_FIELD_WORK) {
+            return 'field_work';
+        }
+
+        $max = config('attendance.max_gps_accuracy');
         if ($position['accuracy'] !== null && $position['accuracy'] > $max) {
             throw new AttendanceException("Your GPS signal is weak (±{$position['accuracy']} m). Move near a window or outside and try again.", 'low_accuracy');
         }
-    }
 
-    private function assertInside($location, array $position, string $action): void
-    {
-        $distance = $this->geo->distanceTo($location, $position['latitude'], $position['longitude']);
-
-        if ($distance > $location->radius_meters) {
+        $outside = $this->geo->distanceOutside($location, $position['latitude'], $position['longitude']);
+        if ($outside > 0) {
             throw new AttendanceException(
-                sprintf('You are %d m away from %s. You can only %s inside the work area.', round($distance), $location->name, $action),
+                sprintf('You are %d m outside %s. You can only %s inside the work area.', round($outside), $location->name, $action),
                 'outside_area',
             );
         }
+
+        if ($location->require_wifi && $location->bssids() !== []) {
+            $bssid = strtolower(trim((string) ($proof['wifi_bssid'] ?? '')));
+            if (! in_array($bssid, $location->bssids(), true)) {
+                throw new AttendanceException('Connect to the office Wi-Fi to '.$action.'.', 'wrong_wifi');
+            }
+        }
+
+        return 'gps';
     }
 }

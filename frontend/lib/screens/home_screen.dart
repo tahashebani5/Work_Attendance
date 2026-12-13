@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../actions.dart';
 import '../i18n.dart';
 import '../models.dart';
+import 'notifications_screen.dart';
 import '../services/tracker.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -70,11 +71,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           children: [
-            _Header(name: p.name, hasAlerts: showSelfie || p.openExit != null),
+            _Header(name: p.name, unread: p.unreadNotifications, hasAlerts: showSelfie || p.openExit != null),
             const SizedBox(height: 6),
             Text(
               [l10n.fullDate(DateTime.now()), if (p.checkedIn && p.shift != null) '${p.shift!.name} ${p.shift!.startTime} – ${p.shift!.endTime}'].join(' · '),
-              style: const TextStyle(fontSize: 14, color: AppColors.muted),
+              style: TextStyle(fontSize: 14, color: AppColors.muted),
             ),
             const SizedBox(height: 14),
             if (state.offline) ...[const _OfflineBanner(), const SizedBox(height: 12)],
@@ -84,6 +85,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
             if (p.openExit != null) ...[
               _ExitAlert(exit: p.openExit!, onTap: () => _guard(() => AppActions.exitReason(context))),
+              const SizedBox(height: 12),
+            ],
+            if (p.awayType != null) ...[
+              _InfoBanner(
+                icon: p.onFieldWork ? Icons.directions_car_outlined : Icons.directions_walk,
+                text: p.onFieldWork
+                    ? tr('fieldWorkToday')
+                    : tr('permissionNow', {'t': p.awayUntil ?? '—'}),
+              ),
               const SizedBox(height: 12),
             ],
             if (!p.checkedIn && !p.finishedToday) ..._idle(p, state.offline) else ..._working(p, state.offline),
@@ -104,22 +114,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Row(children: [
             Expanded(
               child: Text(tr('today').toUpperCase(),
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted, letterSpacing: 0.6)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted, letterSpacing: 0.6)),
             ),
-            StatusPill.grey(shift?.worksToday == false ? tr('dayOff') : tr('notCheckedIn')),
+            StatusPill.grey(switch (p.dayStatus) {
+              'holiday' => tr('holiday'),
+              'leave' => tr('onLeave'),
+              _ => shift?.worksToday == false ? tr('dayOff') : tr('notCheckedIn'),
+            }),
           ]),
           const SizedBox(height: 14),
           _InfoRow(icon: Icons.schedule, title: shift?.name ?? tr('shift'), subtitle: shift == null ? tr('notAssigned') : '${shift.startTime} – ${shift.endTime}'),
-          const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(height: 1, color: AppColors.divider)),
+          Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider(height: 1, color: AppColors.divider)),
           _InfoRow(icon: Icons.business_outlined, label: tr('workArea'), title: p.area?.name ?? tr('notAssigned')),
         ]),
       ),
+      if (p.dayStatus == 'holiday' || p.dayStatus == 'leave') ...[
+        const SizedBox(height: 14),
+        _InfoBanner(
+          icon: p.dayStatus == 'holiday' ? Icons.celebration_outlined : Icons.beach_access_outlined,
+          text: p.dayStatus == 'holiday' ? tr('holidayToday', {'name': p.holidayName ?? ''}) : tr('onLeaveToday'),
+        ),
+      ],
       const SizedBox(height: 14),
       const _LiveLocation(key: ValueKey('location-idle'), oneShot: true),
       const SizedBox(height: 28),
       Center(child: _CheckInCircle(busy: _busy, onTap: offline ? null : () => _guard(() => AppActions.checkIn(context)))),
       const SizedBox(height: 14),
-      Text(tr('checkInHint'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+      Text(p.onFieldWork ? tr('checkInHintField') : tr('checkInHint'),
+          textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.muted)),
+      if (p.area?.hasKiosk ?? false) ...[
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton.icon(
+            onPressed: offline || _busy ? null : () => _guard(() => AppActions.checkIn(context, withQr: true)),
+            icon: const Icon(Icons.qr_code_scanner),
+            label: Text(tr('checkInWithQr')),
+          ),
+        ),
+      ],
     ];
   }
 
@@ -140,14 +172,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             else
               StatusPill.green(tr('onTime')),
             const Spacer(),
-            Flexible(child: Text(p.area?.name ?? '', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: AppColors.muted))),
+            Flexible(child: Text(p.area?.name ?? '', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: AppColors.muted))),
           ]),
           const SizedBox(height: 16),
-          Text(tr('checkedInAt'), style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+          Text(tr('checkedInAt'), style: TextStyle(fontSize: 14, color: AppColors.muted)),
           Text(l10n.time(today.checkInAt), style: const TextStyle(fontSize: 34, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
           if (today.checkOutAt != null)
-            Text('${tr('checkedOutAt', {'t': l10n.time(today.checkOutAt!)})}${today.autoCheckedOut ? ' ${tr('auto')}' : ''}',
-                style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+            Text('${tr('checkedOutAt', {'t': l10n.time(today.checkOutAt!)})}${today.autoCheckedOut ? ' ${tr('auto')}' : ''}'
+                '${today.overtimeMinutes > 0 ? ' · ${tr('overtimeShort', {'d': l10n.duration(today.overtimeMinutes)})}' : ''}',
+                style: TextStyle(fontSize: 14, color: AppColors.muted)),
           const SizedBox(height: 16),
           Row(children: [
             Expanded(child: _Tile(label: tr('workedToday'), value: l10n.duration(worked))),
@@ -167,11 +200,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             color: AppColors.primaryTint,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(children: [
-              const IconBubble(icon: Icons.camera_front_outlined, background: Colors.white, color: AppColors.primary),
+              IconBubble(icon: Icons.camera_front_outlined, background: AppColors.card, color: AppColors.primary),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(tr('selfieInfo', {'n': p.selfieIntervalMinutes}),
-                    style: const TextStyle(fontSize: 14, height: 1.45, color: AppColors.primaryText)),
+                    style: TextStyle(fontSize: 14, height: 1.45, color: AppColors.primaryText)),
               ),
             ]),
           ),
@@ -191,9 +224,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         AppCard(
           color: AppColors.greenSoft,
           child: Row(children: [
-            const IconBubble(icon: Icons.check_rounded, background: AppColors.green, color: Colors.white),
+            IconBubble(icon: Icons.check_rounded, background: AppColors.green, color: Colors.white),
             const SizedBox(width: 14),
-            Expanded(child: Text(tr('doneToday'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.greenText))),
+            Expanded(child: Text(tr('doneToday'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.greenText))),
           ]),
         ),
     ];
@@ -201,9 +234,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.name, required this.hasAlerts});
+  const _Header({required this.name, required this.unread, required this.hasAlerts});
 
   final String name;
+  final int unread;
   final bool hasAlerts;
 
   @override
@@ -213,31 +247,57 @@ class _Header extends StatelessWidget {
         width: 44,
         height: 44,
         alignment: Alignment.center,
-        decoration: const BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
-        child: Text(initials(name), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+        decoration: BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
+        child: Text(initials(name), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
       ),
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(greeting(), style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+          Text(greeting(), style: TextStyle(fontSize: 14, color: AppColors.muted)),
           Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
         ]),
       ),
-      Stack(children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: Icon(Icons.notifications_none_rounded, color: AppColors.textStrong, semanticLabel: tr('notifications')),
+      Stack(clipBehavior: Clip.none, children: [
+        Material(
+          color: AppColors.card,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => NotificationsScreen.open(context),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.notifications_none_rounded,
+                  color: AppColors.textStrong,
+                  semanticLabel: unread > 0 ? '${tr('notifications')}, ${tr('unreadCount', {'n': unread})}' : tr('notifications')),
+            ),
+          ),
         ),
-        if (hasAlerts)
+        // Number of unread notifications; without any, a red dot when something needs action now.
+        if (unread > 0)
+          PositionedDirectional(
+            top: -4,
+            end: -4,
+            child: IgnorePointer(
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 20),
+                height: 20,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.background, width: 2)),
+                child: Text(unread > 9 ? '9+' : '$unread',
+                    style: const TextStyle(fontSize: 11, height: 1, fontWeight: FontWeight.w700, color: Colors.white)),
+              ),
+            ),
+          )
+        else if (hasAlerts)
           PositionedDirectional(
             top: 9,
             end: 10,
             child: Container(
               width: 11,
               height: 11,
-              decoration: BoxDecoration(color: AppColors.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+              decoration: BoxDecoration(color: AppColors.red, shape: BoxShape.circle, border: Border.all(color: AppColors.background, width: 2)),
             ),
           ),
       ]),
@@ -260,9 +320,9 @@ class _InfoRow extends StatelessWidget {
       const SizedBox(width: 14),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (label != null) Text(label!, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          if (label != null) Text(label!, style: TextStyle(fontSize: 13, color: AppColors.muted)),
           Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-          if (subtitle != null) Text(subtitle!, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+          if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 15, color: AppColors.muted)),
         ]),
       ),
     ]);
@@ -376,7 +436,7 @@ class _SelfieAlert extends StatelessWidget {
       color: AppColors.red,
       padding: const EdgeInsetsDirectional.fromSTEB(18, 16, 16, 16),
       child: Row(children: [
-        const IconBubble(icon: Icons.camera_front_outlined, background: Colors.white, color: AppColors.red),
+        IconBubble(icon: Icons.camera_front_outlined, background: Colors.white, color: AppColors.red),
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -404,13 +464,13 @@ class _ExitAlert extends StatelessWidget {
       border: AppColors.orangeBorder,
       padding: const EdgeInsetsDirectional.fromSTEB(18, 16, 16, 16),
       child: Row(children: [
-        const IconBubble(icon: Icons.wrong_location_outlined, background: AppColors.orange, color: Colors.white),
+        IconBubble(icon: Icons.wrong_location_outlined, background: AppColors.orange, color: Colors.white),
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('outsideArea'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.orangeText)),
+            Text(tr('outsideArea'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.orangeText)),
             Text(exit.needsReason ? tr('minutes', {'n': minutes}) : tr('reasonSent'),
-                style: const TextStyle(fontSize: 14, color: AppColors.orangeText2)),
+                style: TextStyle(fontSize: 14, color: AppColors.orangeText2)),
           ]),
         ),
         if (exit.needsReason) _SmallButton(label: tr('reason'), background: AppColors.orangeButton, color: Colors.white, onTap: onTap),
@@ -471,6 +531,26 @@ class _OfflineBanner extends StatelessWidget {
           style: TextButton.styleFrom(foregroundColor: Colors.white),
           child: Text(tr('tryAgain')),
         ),
+      ]),
+    );
+  }
+}
+
+class _InfoBanner extends StatelessWidget {
+  const _InfoBanner({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      color: AppColors.primaryTint,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: Row(children: [
+        IconBubble(icon: icon, background: AppColors.card, color: AppColors.primary, size: 40),
+        const SizedBox(width: 14),
+        Expanded(child: Text(text, style: TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w600, color: AppColors.primaryText))),
       ]),
     );
   }

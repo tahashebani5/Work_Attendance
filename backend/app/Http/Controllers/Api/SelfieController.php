@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Resources\SelfieRequestResource;
 use App\Models\SelfieRequest;
+use App\Services\FaceMatcher;
 use App\Services\GeoService;
 use App\Services\SelfieService;
 use Illuminate\Http\JsonResponse;
@@ -11,7 +12,7 @@ use Illuminate\Http\Request;
 
 class SelfieController extends ApiController
 {
-    public function __construct(private SelfieService $selfies, private GeoService $geo) {}
+    public function __construct(private SelfieService $selfies, private GeoService $geo, private FaceMatcher $faces) {}
 
     public function pending(Request $request): JsonResponse
     {
@@ -57,6 +58,9 @@ class SelfieController extends ApiController
             'liveness_passed' => $request->boolean('liveness_passed'),
             'status' => SelfieRequest::STATUS_TAKEN,
         ]);
+
+        $this->faces->scoreLater($request->user()->face_photo_path, $selfieRequest->photo_path,
+            fn (float $score) => SelfieRequest::whereKey($selfieRequest->id)->update(['face_match_score' => $score]));
 
         return response()->json([
             'message' => 'Selfie received. Thank you!',

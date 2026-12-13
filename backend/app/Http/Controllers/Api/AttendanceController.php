@@ -15,11 +15,11 @@ class AttendanceController extends ApiController
 
     public function checkIn(Request $request): JsonResponse
     {
-        $request->validate($this->positionRules() + [
+        $request->validate($this->positionRules() + $this->proofRules() + [
             'selfie' => ['required', 'image', 'max:5120'],
         ]);
 
-        $attendance = $this->attendance->checkIn($request->user(), $this->position($request), $request->file('selfie'));
+        $attendance = $this->attendance->checkIn($request->user(), $this->position($request), $request->file('selfie'), $this->proof($request));
 
         return response()->json([
             'message' => $attendance->status === 'late'
@@ -31,11 +31,11 @@ class AttendanceController extends ApiController
 
     public function checkOut(Request $request): JsonResponse
     {
-        $request->validate($this->positionRules() + [
+        $request->validate($this->positionRules() + $this->proofRules() + [
             'selfie' => ['nullable', 'image', 'max:5120'],
         ]);
 
-        $attendance = $this->attendance->checkOut($request->user(), $this->position($request), $request->file('selfie'));
+        $attendance = $this->attendance->checkOut($request->user(), $this->position($request), $request->file('selfie'), $this->proof($request));
 
         return response()->json([
             'message' => 'Checked out. See you next time!',
@@ -63,6 +63,7 @@ class AttendanceController extends ApiController
                 'late_minutes' => $items->sum('late_minutes'),
                 'worked_minutes' => $items->sum('worked_minutes'),
                 'outside_minutes' => $items->sum('outside_minutes'),
+                'overtime_minutes' => $items->sum('overtime_minutes'),
             ],
         ]);
     }

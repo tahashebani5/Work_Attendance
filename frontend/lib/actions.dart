@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'i18n.dart';
 import 'screens/exit_reason_screen.dart';
+import 'screens/qr_scan_screen.dart';
 import 'screens/selfie_screen.dart';
 import 'services/api.dart';
 import 'services/location.dart';
@@ -16,7 +17,7 @@ class AppActions {
   static void _snack(BuildContext context, String text, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(text),
-      backgroundColor: error ? AppColors.redText2 : AppColors.text,
+      backgroundColor: error ? AppColors.red : AppColors.slate,
       duration: Duration(seconds: error ? 6 : 3),
     ));
   }
@@ -67,13 +68,19 @@ class AppActions {
   static Future<SelfieResult?> _takeSelfie(BuildContext context, String title, {DateTime? dueAt}) =>
       Navigator.of(context).push<SelfieResult>(MaterialPageRoute(builder: (_) => SelfieScreen(title: title, dueAt: dueAt)));
 
-  static Future<void> checkIn(BuildContext context) => _run(context, () async {
+  /// [withQr]: scan the kiosk code at the entrance first; then GPS distance is not needed.
+  static Future<void> checkIn(BuildContext context, {bool withQr = false}) => _run(context, () async {
         final state = context.read<AppState>();
-        final position = await state.positionForAttendance();
+        String? code;
+        if (withQr) {
+          code = await QrScanScreen.open(context);
+          if (code == null || !context.mounted) return null;
+        }
+        final position = await state.positionForAttendance(skipAreaCheck: code != null);
         if (!context.mounted) return null;
         final selfie = await _takeSelfie(context, tr('checkInSelfie'));
         if (selfie == null) return null;
-        return state.checkIn(position, selfie.file);
+        return state.checkIn(position, selfie.file, qrCode: code);
       });
 
   static Future<void> checkOut(BuildContext context) => _run(context, () async {

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AreaExit;
 use App\Models\Attendance;
+use App\Models\EmployeeRequest;
 use App\Models\LocationPing;
 use Carbon\CarbonInterface;
 
@@ -23,11 +24,11 @@ class LocationTracker
     {
         $location = $attendance->workLocation;
         $distance = (int) round($this->geo->distanceTo($location, $position['latitude'], $position['longitude']));
+        $outside = $this->geo->distanceOutside($location, $position['latitude'], $position['longitude']);
 
         // A weak reading near the edge is not trusted as "outside": the circle of uncertainty still touches the area.
         $accuracy = (float) ($position['accuracy'] ?? 0);
-        $inside = $distance <= $location->radius_meters
-            || ($distance - min($accuracy, 100)) <= $location->radius_meters;
+        $inside = $outside <= min($accuracy, 100);
 
         // A fake location always counts as outside.
         if ($position['is_mocked']) {
@@ -39,6 +40,9 @@ class LocationTracker
             $recordedAt = now();
         }
 
+        // A report saved on the phone while offline must not undo what newer reports already decided.
+        $outOfOrder = $attendance->pings()->where('recorded_at', '>', $recordedAt)->exists();
+
         $ping = $attendance->pings()->create([
             'user_id' => $attendance->user_id,
             'latitude' => $position['latitude'],
@@ -48,12 +52,13 @@ class LocationTracker
             'is_inside' => $inside,
             'is_mocked' => $position['is_mocked'],
             'source' => $source,
+            'sent_late' => (bool) ($position['sent_late'] ?? false),
             'recorded_at' => $recordedAt,
         ]);
 
         $attendance->update(['last_ping_at' => now(), 'signal_lost_at' => null]);
 
-        $exit = $attendance->isOpen() && ! $attendance->user->tracking_exempt
+        $exit = $attendance->isOpen() && ! $attendance->user->tracking_exempt && ! $outOfOrder
             ? $this->updateExitState($attendance, $inside, $position, $recordedAt)
             : null;
 
@@ -65,6 +70,11 @@ class LocationTracker
         $ongoing = $attendance->areaExits()->ongoing()->latest('exited_at')->first();
 
         if (! $inside && ! $ongoing) {
+            // Approved permission or field work: being away is expected, no alarm.
+            if (EmployeeRequest::outsideAllowed($attendance->user, $at)) {
+                return null;
+            }
+
             $exit = $attendance->areaExits()->create([
                 'user_id' => $attendance->user_id,
                 'exited_at' => $at,

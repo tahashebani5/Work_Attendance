@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../i18n.dart';
 import '../models.dart';
@@ -172,17 +174,62 @@ class Tracker extends ChangeNotifier {
 
   Future<void> _send(Position p, String source) async {
     _lastSentAt = DateTime.now();
+    final report = {...LocationHelper.toJson(p), 'source': source};
     try {
-      final response = await Api.instance.post('/location/ping', data: {...LocationHelper.toJson(p), 'source': source});
+      await PingQueue.flush();
+      final response = await Api.instance.post('/location/ping', data: report);
       onServerUpdate?.call(response);
+    } on ApiException catch (e) {
+      debugPrint('Location report failed: $e');
+      if (e.isNetworkProblem) {
+        // No internet: keep the report on the phone and send it later, with its real time.
+        await PingQueue.add(report);
+      }
     } catch (e) {
       debugPrint('Location report failed: $e');
-      // Try again in about a minute.
-      _lastSentAt = DateTime.now().subtract(_pingInterval - const Duration(minutes: 1));
-      if (source != 'ping') {
-        // Make sure an exit/return is reported again.
-        _reportedOutside = source == 'geofence_enter';
+    }
+  }
+}
+
+/// Location reports made without internet, sent in order once the connection is back.
+/// The server marks them "sent late" and still uses their real time for exits and returns.
+class PingQueue {
+  static const _key = 'ping_queue';
+  static const _max = 300;
+  static bool _flushing = false;
+
+  static Future<int> count() async => (await SharedPreferences.getInstance()).getStringList(_key)?.length ?? 0;
+
+  static Future<void> add(Map<String, dynamic> report) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_key) ?? [];
+    list.add(jsonEncode(report));
+    // Keep the newest ones when the phone stays offline for a very long time.
+    await prefs.setStringList(_key, list.length > _max ? list.sublist(list.length - _max) : list);
+  }
+
+  static Future<void> clear() async => (await SharedPreferences.getInstance()).remove(_key);
+
+  /// Sends what is waiting, oldest first. Stops at the first network error.
+  static Future<void> flush() async {
+    if (_flushing) return;
+    _flushing = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var list = prefs.getStringList(_key) ?? [];
+      while (list.isNotEmpty) {
+        final report = jsonDecode(list.first) as Map<String, dynamic>;
+        try {
+          await Api.instance.post('/location/ping', data: {...report, 'sent_late': 1});
+        } on ApiException catch (e) {
+          if (e.isNetworkProblem) return;
+          // Refused by the server (e.g. day already closed): drop it.
+        }
+        list = list.sublist(1);
+        await prefs.setStringList(_key, list);
       }
+    } finally {
+      _flushing = false;
     }
   }
 }

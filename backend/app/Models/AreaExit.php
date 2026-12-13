@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEmployee;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AreaExit extends Model
 {
+    use BelongsToEmployee;
+
     public const STATUS_OPEN = 'open';                     // outside now, no reason yet
 
     public const STATUS_PENDING_REVIEW = 'pending_review'; // reason written, waiting for admin

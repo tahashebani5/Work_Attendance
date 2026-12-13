@@ -23,13 +23,18 @@ If `flutter pub get` complains about versions, run `flutter pub upgrade --major-
 
 1. Start the backend (see `../backend/README.md`) with `php artisan serve --host=0.0.0.0 --port=8000`.
 2. Find your PC's Wi-Fi IP (`ipconfig` → IPv4, e.g. `192.168.1.10`).
-3. Run on a **real phone** on the same Wi-Fi:
+3. Copy `.env.example` to `.env` and set the server address, then run on a **real phone** on the same Wi-Fi:
 
-```powershell
-flutter run --dart-define=API_URL=http://192.168.1.10:8000/api/v1
+```
+API_URL=http://192.168.1.10:8000/api/v1
 ```
 
-On the Android emulator you can just run `flutter run` (it uses `http://10.0.2.2:8000/api/v1`).
+```powershell
+flutter run
+```
+
+On the Android emulator use `API_URL=http://10.0.2.2:8000/api/v1`. Rebuild after changing `.env`;
+`--dart-define=API_URL=...` still works and wins over the file.
 
 Log in with `EMP001` / `password` (from the backend demo data). On the emulator, set a fake GPS position near the work area in *Extended controls → Location*. The emulator counts as a "mock" location on some setups. If check-in says "fake location", set `ATTENDANCE_BLOCK_MOCK_LOCATION=false` in the backend `.env` **for testing only**.
 

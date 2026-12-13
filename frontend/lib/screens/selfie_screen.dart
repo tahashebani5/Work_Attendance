@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
@@ -93,38 +94,58 @@ class _SelfieScreenState extends State<SelfieScreen> {
       _hint = null;
     });
 
+    // 1) Take the photo.
+    final XFile shot;
     try {
-      final shot = await camera.takePicture();
-      final file = File(shot.path);
-      final faces = await _detector.processImage(InputImage.fromFilePath(shot.path));
-
-      if (faces.isEmpty) {
-        setState(() => _hint = tr('noFace'));
-        return;
+      shot = await camera.takePicture();
+    } catch (e, stack) {
+      debugPrint('takePicture failed: $e\n$stack');
+      if (mounted) {
+        setState(() {
+          _hint = kDebugMode ? '${tr('photoFailed')}\n$e' : tr('photoFailed');
+          _busy = false;
+        });
       }
-      if (faces.length > 1) {
-        setState(() => _hint = tr('manyFaces'));
-        return;
-      }
-
-      if (_step == 0) {
-        _firstPhoto = file;
-        setState(() => _step = 1);
-        return;
-      }
-
-      if ((faces.first.smilingProbability ?? 0) >= 0.6) {
-        _finish(file, true);
-        return;
-      }
-
-      _smileAttempts++;
-      setState(() => _hint = tr('noSmile'));
-    } catch (_) {
-      setState(() => _hint = tr('photoFailed'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      return;
     }
+    final file = File(shot.path);
+
+    // 2) Check the face. If face detection itself is not working on this phone,
+    //    don't block the employee: send the photo, marked "no smile check".
+    List<Face> faces;
+    try {
+      faces = await _detector.processImage(InputImage.fromFilePath(shot.path));
+    } catch (e, stack) {
+      debugPrint('Face detection failed: $e\n$stack');
+      if (mounted) _finish(file, false);
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _busy = false);
+
+    if (faces.isEmpty) {
+      setState(() => _hint = tr('noFace'));
+      return;
+    }
+    if (faces.length > 1) {
+      setState(() => _hint = tr('manyFaces'));
+      return;
+    }
+
+    if (_step == 0) {
+      _firstPhoto = file;
+      setState(() => _step = 1);
+      return;
+    }
+
+    if ((faces.first.smilingProbability ?? 0) >= 0.6) {
+      _finish(file, true);
+      return;
+    }
+
+    _smileAttempts++;
+    setState(() => _hint = tr('noSmile'));
   }
 
   void _finish(File file, bool liveness) => Navigator.of(context).pop(SelfieResult(file, livenessPassed: liveness));
@@ -214,9 +235,9 @@ class _SelfieScreenState extends State<SelfieScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         decoration: BoxDecoration(color: AppColors.orangeSoft, borderRadius: BorderRadius.circular(20)),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.info_outline, size: 18, color: AppColors.orangeText2),
+                          Icon(Icons.info_outline, size: 18, color: AppColors.orangeText2),
                           const SizedBox(width: 8),
-                          Flexible(child: Text(_hint!, style: const TextStyle(color: AppColors.orangeText2, fontSize: 14, fontWeight: FontWeight.w600))),
+                          Flexible(child: Text(_hint!, style: TextStyle(color: AppColors.orangeText2, fontSize: 14, fontWeight: FontWeight.w600))),
                         ]),
                       ),
                     ),
