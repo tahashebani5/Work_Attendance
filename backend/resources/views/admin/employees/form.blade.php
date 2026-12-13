@@ -87,6 +87,21 @@
 </form>
 
 @if ($employee->exists)
+<section class="card" id="on-behalf">
+    <div><h2>{{ __('Record attendance on behalf') }}</h2><span class="hint">{{ __('Only for exceptional cases. The reason, the time and your name are kept in the permanent log.') }}</span></div>
+    <form method="POST" action="{{ route('admin.on-behalf.store', $employee) }}" class="grid2" style="align-items:end">
+        @csrf
+        <label class="f">{{ __('Action') }}<select name="action" required>
+            <option value="check_in" @selected(old('action') === 'check_in')>{{ __('Check-in') }}</option>
+            <option value="check_out" @selected(old('action') === 'check_out')>{{ __('Check-out') }}</option>
+        </select></label>
+        <label class="f">{{ __('Time') }}<input type="datetime-local" name="at" value="{{ old('at') }}" max="{{ now()->format('Y-m-d\TH:i') }}">
+            <span class="help">{{ __('Leave empty: now.') }}</span></label>
+        <label class="f" style="grid-column:1/-1">{{ __('Reason') }}<textarea name="reason" required minlength="10" maxlength="1000" rows="2">{{ old('reason') }}</textarea></label>
+        <div><button class="b1" type="submit" onclick="return confirm('{{ __('Record this on behalf of the employee?') }}')">{{ __('Record') }}</button></div>
+    </form>
+</section>
+
 <section class="card">
     <div><h2>{{ __('Phones') }}</h2><span class="hint">{{ __('The employee can only check in from an approved phone.') }}</span></div>
     <div class="scroll" style="border:1px solid var(--line);border-radius:10px">

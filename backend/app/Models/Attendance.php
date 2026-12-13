@@ -45,6 +45,18 @@ class Attendance extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** The admin who checked the employee in on their behalf. */
+    public function checkInBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'check_in_by');
+    }
+
+    /** The admin who checked the employee out on their behalf. */
+    public function checkOutBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'check_out_by');
+    }
+
     public function workLocation(): BelongsTo
     {
         return $this->belongsTo(WorkLocation::class);

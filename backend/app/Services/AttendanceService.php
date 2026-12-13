@@ -246,6 +246,125 @@ class AttendanceService
     }
 
     /**
+     * An admin checks the employee in (proposal 5.5). No location or device checks: the admin is not there.
+     * $at defaults to now; the written reason is required and kept in the event and the permanent log.
+     */
+    public function checkInOnBehalf(User $employee, User $admin, string $reason, ?CarbonImmutable $at = null): Attendance
+    {
+        $reason = $this->assertReason($reason);
+        $at ??= CarbonImmutable::now();
+        $day = $at->startOfDay();
+
+        if ($at->gt(now())) {
+            throw new AttendanceException('The time cannot be in the future.', 'future_time');
+        }
+
+        if ($employee->attendances()->whereDate('work_date', $day)->exists()) {
+            throw new AttendanceException('The employee already has a check-in on this day.', 'already_checked_in');
+        }
+
+        [$location, $shift] = $this->assignment($employee, $day);
+        $late = $this->lateMinutes($shift, $day, $at);
+
+        return DB::transaction(function () use ($employee, $admin, $reason, $at, $day, $location, $shift, $late) {
+            $attendance = $employee->attendances()->create([
+                'work_location_id' => $location->id,
+                'shift_id' => $shift->id,
+                'work_date' => $day->toDateString(),
+                'check_in_at' => $at,
+                'check_in_lat' => $location->latitude,
+                'check_in_lng' => $location->longitude,
+                'check_in_method' => 'on_behalf',
+                'check_in_by' => $admin->id,
+                'status' => $late > 0 ? 'late' : 'on_time',
+                'late_minutes' => $late,
+            ]);
+
+            AttendanceEvent::record($attendance, AttendanceEvent::TYPE_IN, [
+                'method' => 'on_behalf',
+                'occurred_at' => $at,
+                'actor_id' => $admin->id,
+                'reason' => $reason,
+            ]);
+
+            AuditLog::record('checked_in_on_behalf', $attendance, ['at' => $at->format('Y-m-d H:i')],
+                $employee->name.' · '.$day->toDateString(), $reason);
+
+            return $attendance;
+        });
+    }
+
+    /**
+     * An admin checks the employee out: the open day, or a day marked "check-out not recorded".
+     */
+    public function checkOutOnBehalf(User $employee, User $admin, string $reason, ?CarbonImmutable $at = null): Attendance
+    {
+        $reason = $this->assertReason($reason);
+        $at ??= CarbonImmutable::now();
+
+        $attendance = $employee->attendances()
+            ->whereNull('check_out_at')
+            ->with('shift')
+            ->latest('check_in_at')
+            ->first();
+
+        if (! $attendance) {
+            throw new AttendanceException('The employee is not checked in.', 'not_checked_in');
+        }
+
+        if ($at->gt(now())) {
+            throw new AttendanceException('The time cannot be in the future.', 'future_time');
+        }
+
+        if ($at->lt($attendance->check_in_at)) {
+            throw new AttendanceException('The check-out cannot be before the check-in ('.$attendance->check_in_at->format('Y-m-d H:i').').', 'before_check_in');
+        }
+
+        return DB::transaction(function () use ($attendance, $employee, $admin, $reason, $at) {
+            $previous = $attendance->currentEvent(AttendanceEvent::TYPE_OUT);
+            $this->tracker->closeOngoingExit($attendance, $at);
+
+            $attendance->update([
+                'check_out_at' => $at,
+                'check_out_method' => 'on_behalf',
+                'check_out_by' => $admin->id,
+                'check_out_missing' => false,
+                'worked_minutes' => (int) $attendance->check_in_at->diffInMinutes($at),
+                'overtime_minutes' => $this->overtimeMinutes($attendance->shift, $attendance->work_date, $at),
+                'early_leave_minutes' => $this->earlyLeaveMinutes($attendance->shift, $attendance->work_date, $at),
+                'next_selfie_at' => null,
+            ]);
+
+            AttendanceEvent::record($attendance, AttendanceEvent::TYPE_OUT, [
+                'method' => 'on_behalf',
+                'occurred_at' => $at,
+                'actor_id' => $admin->id,
+                'reason' => $reason,
+                'supersedes_id' => $previous?->id,
+            ]);
+
+            $attendance->selfieRequests()->where('status', 'pending')->update(['status' => 'missed']);
+
+            AuditLog::record('checked_out_on_behalf', $attendance, ['at' => $at->format('Y-m-d H:i')],
+                $employee->name.' · '.$attendance->work_date->toDateString(), $reason);
+
+            return $attendance->fresh();
+        });
+    }
+
+    /** A clear written reason: at least 10 characters once spaces are trimmed. */
+    private function assertReason(string $reason): string
+    {
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 10) {
+            throw new AttendanceException('Write a clear reason (at least 10 characters).', 'reason_required');
+        }
+
+        return $reason;
+    }
+
+    /**
      * Links the device to the employee. The first device is approved automatically;
      * any later device needs an admin's approval.
      */

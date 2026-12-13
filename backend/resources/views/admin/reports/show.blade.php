@@ -25,10 +25,17 @@
 
 <section class="kpis" aria-label="{{ __('Day summary') }}">
     <div class="kpi"><span class="k">{{ __('Check-in') }}</span><span class="v num">{{ $a->check_in_at->format('H:i') }}</span>
-        <span class="x" style="{{ $a->late_minutes ? 'color:var(--orange);font-weight:600' : '' }}">{{ $a->late_minutes ? __(':n min late', ['n' => $a->late_minutes]) : __('On time') }}</span></div>
+        <span class="x" style="{{ $a->late_minutes ? 'color:var(--orange);font-weight:600' : '' }}">{{ $a->late_minutes ? __(':n min late', ['n' => $a->late_minutes]) : __('On time') }}</span>
+        @if ($a->checkInBy)<span class="x">{{ __('On behalf') }} · {{ $a->checkInBy->name }}</span>@endif</div>
     <div class="kpi"><span class="k">{{ __('Check-out') }}</span><span class="v num">{{ $a->check_out_at?->format('H:i') ?? '—' }}</span>
-        <span class="x">{{ $a->auto_checked_out ? __('Closed automatically') : ($a->check_out_at ? __('Inside the area') : __('Still checked in')) }}</span></div>
-    <div class="kpi"><span class="k">{{ __('Hours worked') }}</span><span class="v">{{ number_format(($a->worked_minutes ?? $a->check_in_at->diffInMinutes(now())) / 60, 1) }}<small> {{ __('h') }}</small></span></div>
+        <span class="x" @if ($a->check_out_missing) style="color:var(--red2);font-weight:600" @endif>{{ match (true) {
+            $a->check_out_missing => __('Check-out not recorded'),
+            $a->checkOutBy !== null => __('On behalf').' · '.$a->checkOutBy->name,
+            $a->auto_checked_out => __('Closed automatically'),
+            $a->check_out_at !== null => $a->early_leave_minutes ? __('Left early').' '.__(':n min', ['n' => $a->early_leave_minutes]) : __('Inside the area'),
+            default => __('Still checked in'),
+        } }}</span></div>
+    <div class="kpi"><span class="k">{{ __('Hours worked') }}</span><span class="v">@if ($a->worked_minutes === null && $a->check_out_missing)—@else{{ number_format(($a->worked_minutes ?? $a->check_in_at->diffInMinutes(now())) / 60, 1) }}<small> {{ __('h') }}</small>@endif</span></div>
     <div class="kpi"><span class="k">{{ __('Minutes outside') }}</span><span class="v">{{ $a->outside_minutes }}</span>
         <span class="x">{{ __(':n exits', ['n' => $a->areaExits->count()]) }}</span></div>
     <div class="kpi"><span class="k">{{ __('Selfies') }}</span><span class="v">{{ $taken->count() }}<small> / {{ $a->selfieRequests->count() }}</small></span>

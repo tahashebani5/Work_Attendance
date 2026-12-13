@@ -523,5 +523,17 @@
     "Check-outs to review": "انصرافات تحتاج مراجعة",
     "Early leave (min)": "الانصراف المبكر (د)",
     "Check-out missing": "انصراف غير مسجل",
-    "Check-outs not recorded": "انصرافات غير مسجلة"
+    "Check-outs not recorded": "انصرافات غير مسجلة",
+    "Record attendance on behalf": "تسجيل الحضور بالنيابة",
+    "Only for exceptional cases. The reason, the time and your name are kept in the permanent log.": "للحالات الاستثنائية فقط. يُحفظ السبب والوقت واسمك في السجل الدائم.",
+    "Leave empty: now.": "اتركه فارغًا: الآن.",
+    "Record this on behalf of the employee?": "تسجيل هذا بالنيابة عن الموظف؟",
+    "Record": "تسجيل",
+    ":name was checked in on their behalf.": "تم تسجيل حضور :name بالنيابة عنه.",
+    ":name was checked out on their behalf.": "تم تسجيل انصراف :name بالنيابة عنه.",
+    "The time cannot be in the future.": "لا يمكن أن يكون الوقت في المستقبل.",
+    "The employee already has a check-in on this day.": "لدى الموظف تسجيل حضور في هذا اليوم.",
+    "The employee is not checked in.": "الموظف غير مسجل الحضور.",
+    "Write a clear reason (at least 10 characters).": "اكتب سببًا واضحًا (10 أحرف على الأقل).",
+    "Recorded by": "سجّله"
 }

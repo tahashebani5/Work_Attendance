@@ -20,7 +20,7 @@ class ReportController extends Controller
         $to = $request->input('to', today()->toDateString());
 
         $viewer = $request->user();
-        $query = Attendance::with('user', 'workLocation')->visibleTo($viewer)
+        $query = Attendance::with('user', 'workLocation', 'checkInBy', 'checkOutBy')->visibleTo($viewer)
             ->withCount([
                 'areaExits',
                 'selfieRequests as selfies_missed_count' => fn ($q) => $q->where('status', 'missed'),
@@ -67,7 +67,7 @@ class ReportController extends Controller
     public function show(Request $request, Attendance $attendance): View
     {
         abort_unless(Attendance::visibleTo($request->user())->whereKey($attendance->id)->exists(), 404);
-        $attendance->load('user', 'workLocation', 'shift', 'areaExits', 'selfieRequests', 'pings', 'events.actor', 'events.supersededBy');
+        $attendance->load('user', 'checkInBy', 'checkOutBy', 'workLocation', 'shift', 'areaExits', 'selfieRequests', 'pings', 'events.actor', 'events.supersededBy');
 
         $sameUser = Attendance::where('user_id', $attendance->user_id);
         $previous = (clone $sameUser)->where('work_date', '<', $attendance->work_date)->orderByDesc('work_date')->first();
@@ -82,7 +82,7 @@ class ReportController extends Controller
             $format,
             $basename,
             __('Attendance report'),
-            array_map('__', ['Date', 'Employee', 'Code', 'Work area', 'Check-in', 'Check-out', 'Status', 'Late min.', 'Hours', 'Overtime h', 'Min. outside', 'Exits', 'Selfies sent', 'Missed selfies', 'Auto check-out', 'Early leave (min)', 'Check-out missing']),
+            array_map('__', ['Date', 'Employee', 'Code', 'Work area', 'Check-in', 'Check-out', 'Status', 'Late min.', 'Hours', 'Overtime h', 'Min. outside', 'Exits', 'Selfies sent', 'Missed selfies', 'Auto check-out', 'Early leave (min)', 'Check-out missing', 'Recorded by']),
             $rows->map(fn ($a) => [
                 $a->work_date->toDateString(),
                 $a->user?->name,
@@ -101,6 +101,7 @@ class ReportController extends Controller
                 $a->auto_checked_out ? __('Yes') : __('No'),
                 $a->early_leave_minutes,
                 $a->check_out_missing ? __('Yes') : __('No'),
+                collect([$a->checkInBy?->name, $a->checkOutBy?->name])->filter()->unique()->implode(', '),
             ])->all(),
             $from.' – '.$to,
         );

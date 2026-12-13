@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AnnouncementController;
+use App\Http\Controllers\Admin\OnBehalfController;
 use App\Http\Controllers\Admin\AreaExitController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\AuthController;
@@ -63,6 +64,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Settings: admins only.
         Route::middleware('admin.full')->group(function () {
             Route::resource('employees', EmployeeController::class)->except(['index', 'show', 'destroy']);
+            Route::post('employees/{employee}/on-behalf', [OnBehalfController::class, 'store'])->name('on-behalf.store');
             Route::post('employees/{employee}/assignments', [ShiftAssignmentController::class, 'store'])->name('assignments.store');
             Route::delete('assignments/{assignment}', [ShiftAssignmentController::class, 'destroy'])->name('assignments.destroy');
             Route::post('devices/{device}/approve', [EmployeeController::class, 'approveDevice'])->name('devices.approve');
