@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config.dart';
@@ -13,6 +17,8 @@ import '../services/device_identity.dart';
 import '../services/device_security.dart';
 import '../services/location.dart';
 import '../services/notifications.dart';
+import '../services/offline_queue.dart';
+import '../services/offline_sync.dart';
 import '../services/push.dart';
 import '../services/retry.dart';
 import '../services/tracker.dart';
@@ -41,12 +47,15 @@ class AppState extends ChangeNotifier {
         _listenForTokenChanges();
       } on ApiException catch (e) {
         if (e.isAuthProblem) await _clearSession();
+        // No internet: open with the last profile, so an offline check-in is still possible.
+        if (e.isNetworkProblem) await _loadCachedProfile();
       } catch (e) {
         debugPrint('Boot refresh failed: $e');
       }
     }
     booting = false;
     notifyListeners();
+    if (profile != null) unawaited(_flushAndRefresh());
   }
 
   Future<void> login(String login, String password) async {
@@ -75,6 +84,12 @@ class AppState extends ChangeNotifier {
   Future<void> _clearSession() async {
     await Tracker.instance.stop();
     await PingQueue.clear();
+    // Waiting offline items stay on the phone, in this employee's own folder, until they sign in again.
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _offline = null;
+    _offlineUser = null;
+    await (await SharedPreferences.getInstance()).remove(_profileCacheKey);
     await Api.instance.saveToken(null);
     profile = null;
     notifyListeners();
@@ -97,6 +112,7 @@ class AppState extends ChangeNotifier {
       await _saveClock(response);
       profile = Profile.fromJson(response);
       offline = false;
+      await _cacheProfile(response);
     } on ApiException catch (e) {
       if (e.isNetworkProblem) {
         offline = true;
@@ -112,6 +128,7 @@ class AppState extends ChangeNotifier {
 
   /// Refresh without throwing (pull-to-refresh, app resumed, "Try again").
   Future<void> refreshQuietly() async {
+    await flushOffline();
     try {
       await refresh();
     } catch (e) {
@@ -179,7 +196,8 @@ class AppState extends ChangeNotifier {
     if (area == null) {
       throw ApiException(tr('noArea'));
     }
-    final position = await LocationHelper.current();
+    // With offline check-in on, read from the GPS chip: its fix dates an offline action by satellite time.
+    final position = await LocationHelper.current(gpsProvider: profile?.offlineAllowed ?? false);
     if (position.isMocked) {
       throw ApiException(tr('fakeGps'));
     }
@@ -205,20 +223,10 @@ class AppState extends ChangeNotifier {
 
   /// [photo] follows the admin's photo rule (null = no photo). On a weak connection the call is retried
   /// with the same request id, so the server records it once even if an earlier try got through.
+  /// With no connection at all, and offline check-in allowed, the action is saved on the phone and sent later.
   Future<String> checkIn(Position position, File? photo, {PhotoKind? kind, String? qrCode, void Function(int, int)? onRetry}) async {
-    final requestId = const Uuid().v4();
-    final proof = await _proof(qrCode);
-    final response = await withRetry(
-      () async => Api.instance.post('/attendance/check-in', data: FormData.fromMap({
-        ...LocationHelper.toJson(position),
-        ...proof,
-        'client_request_id': requestId,
-        if (photo != null) 'selfie': await MultipartFile.fromFile(photo.path, filename: kind == PhotoKind.office ? 'office.jpg' : 'selfie.jpg'),
-      })),
-      onRetry: onRetry,
-    );
-    await _saveClock(response);
-    await refresh();
+    final message = await _attend('check_in', position, photo, kind: kind, qrCode: qrCode, onRetry: onRetry);
+    if (message != null) return message;
     final today = profile?.today;
     return today != null && today.isLate ? tr('msgCheckedInLate', {'n': today.lateMinutes}) : tr('msgCheckedIn');
   }
@@ -226,20 +234,243 @@ class AppState extends ChangeNotifier {
   Future<String> checkOut(Position position, File? photo, {PhotoKind? kind, String? qrCode, void Function(int, int)? onRetry}) async {
     // Reports saved while offline go first, so the day's exits are complete.
     await PingQueue.flush().catchError((Object _) {});
+    return await _attend('check_out', position, photo, kind: kind, qrCode: qrCode, onRetry: onRetry) ?? tr('msgCheckedOut');
+  }
+
+  /// Sends the action, or saves it for later. Returns the "saved offline" message, or null when the server recorded it.
+  Future<String?> _attend(String type, Position position, File? photo,
+      {PhotoKind? kind, String? qrCode, void Function(int, int)? onRetry}) async {
+    // The moment of the action: the photo was just taken. Read before any network wait.
     final requestId = const Uuid().v4();
+    final item = await _capture(requestId, type, position, photo, kind);
+
+    // Actions still waiting must reach the server first, or this one would arrive out of order.
+    await flushOffline();
+    if (waitingToSend > 0) {
+      return _saveOffline(type, item, position, ApiException(tr('offlineTitle')));
+    }
+
     final proof = await _proof(qrCode);
-    final response = await withRetry(
-      () async => Api.instance.post('/attendance/check-out', data: FormData.fromMap({
-        ...LocationHelper.toJson(position),
-        ...proof,
-        'client_request_id': requestId,
-        if (photo != null) 'selfie': await MultipartFile.fromFile(photo.path, filename: kind == PhotoKind.office ? 'office.jpg' : 'selfie.jpg'),
-      })),
-      onRetry: onRetry,
-    );
+    final Map<String, dynamic> response;
+    try {
+      response = await withRetry(
+        () async => Api.instance.post('/attendance/${type == 'check_in' ? 'check-in' : 'check-out'}', data: FormData.fromMap({
+          ...LocationHelper.toJson(position),
+          ...proof,
+          'client_request_id': requestId,
+          if (photo != null) 'selfie': await MultipartFile.fromFile(photo.path, filename: kind == PhotoKind.office ? 'office.jpg' : 'selfie.jpg'),
+        })),
+        onRetry: onRetry,
+      );
+    } on ApiException catch (e) {
+      if (!e.isNetworkProblem) rethrow;
+      return _saveOffline(type, item, position, e);
+    }
     await _saveClock(response);
     await refresh();
-    return tr('msgCheckedOut');
+    return null;
+  }
+
+  // --- Offline check-in / check-out ---
+
+  static const _profileCacheKey = 'profile_cache';
+  OfflineSync? _offline;
+  int? _offlineUser;
+  Timer? _syncTimer;
+
+  /// Actions saved on this phone, not yet answered by the server.
+  int get waitingToSend => _offline?.queue.items.length ?? 0;
+
+  /// The latest action of today still waiting to be sent.
+  OfflineItem? get queuedToday {
+    final now = DateTime.now();
+    for (final i in (_offline?.queue.items ?? const <OfflineItem>[]).reversed) {
+      if (i.capturedAt.year == now.year && i.capturedAt.month == now.month && i.capturedAt.day == now.day) return i;
+    }
+    return null;
+  }
+
+  /// Today so far, waiting actions included: null (nothing yet), 'in' or 'out'.
+  String? get dayState {
+    final queued = queuedToday;
+    if (queued != null) return queued.type == 'check_in' ? 'in' : 'out';
+    final p = profile;
+    if (p == null) return null;
+    return p.checkedIn ? 'in' : (p.finishedToday ? 'out' : null);
+  }
+
+  /// Everything an offline action needs, taken at the moment of the action. Null when the phone can't give
+  /// a trusted time (then nothing can be saved for later).
+  Future<OfflineItem?> _capture(String requestId, String type, Position position, File? photo, PhotoKind? kind) async {
+    if (!(profile?.offlineAllowed ?? false)) return null;
+    try {
+      final clock = await TrustedClock.read();
+      final anchor = await ClockAnchorStore.latest().catchError((Object _) => null);
+      return OfflineItem(
+        clientRequestId: requestId,
+        type: type,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        accuracy: position.accuracy,
+        isMocked: position.isMocked,
+        photoPath: photo?.path,
+        photoKind: photo == null ? null : (kind == PhotoKind.office ? 'office' : 'selfie'),
+        eventElapsedMs: clock.elapsedMs,
+        eventBootId: clock.bootId,
+        deviceWallTime: clock.wallTime,
+        autoTimeEnabled: clock.autoTimeEnabled,
+        gpsFixUtcMs: clock.gpsFixUtcMs,
+        gpsFixElapsedMs: clock.gpsFixElapsedMs,
+        anchor: anchor,
+        capturedAt: clock.wallTime,
+      );
+    } catch (e) {
+      debugPrint('Trusted clock unavailable: $e');
+      return null;
+    }
+  }
+
+  /// Saves the action for later, unless offline is off or the phone can already tell it would be refused.
+  Future<String> _saveOffline(String type, OfflineItem? item, Position position, ApiException noConnection) async {
+    final p = profile;
+    final sync = await _offlineSync();
+    if (p == null || !p.offlineAllowed || item == null || sync == null) throw noConnection;
+    final block = offlineBlock(type: type, area: p.area, position: position, maxAccuracy: p.maxGpsAccuracy, dayState: dayState);
+    if (block != null) throw ApiException(tr(block.key, block.args));
+
+    await sync.queue.add(item);
+    offline = true;
+    _scheduleSync();
+    notifyListeners();
+    return tr(type == 'check_in' ? 'savedOffline' : 'savedOfflineOut');
+  }
+
+  /// This employee's waiting actions. Each employee has their own folder, so nothing is ever sent under someone else's name.
+  Future<OfflineSync?> _offlineSync() async {
+    final uid = profile?.userId ?? 0;
+    if (uid == 0) return null;
+    if (_offline != null && _offlineUser == uid) return _offline;
+    final base = await getApplicationSupportDirectory();
+    final queue = OfflineQueue(Directory('${base.path}/offline/$uid'));
+    await queue.load();
+    if (_offline != null && _offlineUser == uid) return _offline;
+    _offlineUser = uid;
+    return _offline = OfflineSync(queue, _sendOffline);
+  }
+
+  /// Sends what is waiting, oldest first. Returns true when the server answered at least one item.
+  Future<bool> flushOffline() async {
+    List<SyncResult> results = const [];
+    try {
+      final sync = await _offlineSync();
+      if (sync != null && sync.queue.items.isNotEmpty) results = await sync.flush();
+    } catch (e) {
+      debugPrint('Offline sync failed: $e');
+    }
+    for (final r in results) {
+      _notifyOfflineResult(r);
+    }
+    _scheduleSync();
+    if (results.isNotEmpty) notifyListeners();
+    return results.isNotEmpty;
+  }
+
+  Future<void> _flushAndRefresh() async {
+    if (await flushOffline()) {
+      try {
+        await refresh();
+      } catch (e) {
+        debugPrint('Refresh after sync failed: $e');
+      }
+    }
+  }
+
+  /// Try again every minute while something waits.
+  void _scheduleSync() {
+    if (waitingToSend > 0) {
+      _syncTimer ??= Timer.periodic(const Duration(seconds: 60), (_) => _flushAndRefresh());
+    } else {
+      _syncTimer?.cancel();
+      _syncTimer = null;
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendOffline(OfflineItem i, ClockReading clock) async {
+    final photo = i.photoPath == null ? null : File(i.photoPath!);
+    final anchor = i.anchor;
+    return Api.instance.post('/attendance/offline', data: FormData.fromMap({
+      'client_request_id': i.clientRequestId,
+      'type': i.type,
+      if (i.method != null) 'method': i.method,
+      'latitude': i.latitude,
+      'longitude': i.longitude,
+      if (i.accuracy != null) 'accuracy': i.accuracy,
+      'is_mocked': i.isMocked ? 1 : 0,
+      // A photo the system deleted is sent without: the server then applies the photo rule.
+      if (photo != null && await photo.exists())
+        'photo': await MultipartFile.fromFile(photo.path, filename: i.photoKind == 'office' ? 'office.jpg' : 'selfie.jpg'),
+      if (i.photoKind != null) 'photo_kind': i.photoKind,
+      'event_elapsed_ms': i.eventElapsedMs,
+      if (i.eventBootId != null) 'event_boot_id': i.eventBootId,
+      'sync_elapsed_ms': clock.elapsedMs,
+      if (clock.bootId != null) 'sync_boot_id': clock.bootId,
+      'device_wall_time': i.deviceWallTime.toUtc().toIso8601String(),
+      if (i.autoTimeEnabled != null) 'auto_time_enabled': i.autoTimeEnabled! ? 1 : 0,
+      if (i.gpsFixUtcMs != null) 'gps_fix_utc_ms': i.gpsFixUtcMs,
+      if (i.gpsFixElapsedMs != null) 'gps_fix_elapsed_ms': i.gpsFixElapsedMs,
+      if (anchor != null)
+        'anchor': {
+          'server_time': anchor.serverTime,
+          'token': anchor.token,
+          'elapsed_ms': anchor.elapsedMs,
+          if (anchor.bootId != null) 'boot_id': anchor.bootId,
+        },
+    }));
+  }
+
+  /// Tell the employee about an item the server refused or passed to an admin.
+  void _notifyOfflineResult(SyncResult r) {
+    if (r.status == 'applied') return;
+    final action = tr(r.item.type == 'check_in' ? 'actionCheckIn' : 'actionCheckOut');
+    final when = L10n.instance.time(r.item.capturedAt);
+    final id = Notifications.infoId + 100 + (r.item.clientRequestId.hashCode & 0x3ff);
+    if (r.status == 'rejected') {
+      // The server also sends a push for a refusal: show ours only when push is not set up.
+      if (PushService.available) return;
+      Notifications.show(id, tr('offlineRefusedTitle', {'action': action}),
+          tr('offlineRefusedBody', {'action': action, 't': when, 'reason': offlineReason(r.rejectCode)}),
+          payload: 'notifications');
+    } else {
+      Notifications.show(id, tr('offlineReviewTitle', {'action': action}), tr('offlineReviewBody', {'action': action, 't': when}),
+          payload: 'notifications');
+    }
+  }
+
+  Future<void> _cacheProfile(Map<String, dynamic> response) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(_profileCacheKey, jsonEncode(response));
+    } catch (e) {
+      debugPrint('Profile not cached: $e');
+    }
+  }
+
+  /// The last profile seen online. Yesterday's day and old alerts are dropped: they no longer apply.
+  Future<void> _loadCachedProfile() async {
+    final raw = (await SharedPreferences.getInstance()).getString(_profileCacheKey);
+    if (raw == null) return;
+    try {
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      final today = json['today'];
+      final now = DateTime.now();
+      final todayKey = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      if (today is Map && !('${today['work_date']}').startsWith(todayKey)) json['today'] = null;
+      json['open_exit'] = null;
+      json['pending_selfie'] = null;
+      profile = Profile.fromJson(json);
+      offline = true;
+    } catch (e) {
+      debugPrint('Cached profile unreadable: $e');
+    }
   }
 
   Future<String> submitExitReason(int exitId, String reason) async {

@@ -197,6 +197,8 @@ class Profile {
     this.attendanceMode = 'manual',
     this.checkInPhoto = PhotoKind.selfie,
     this.offlineAllowed = false,
+    this.maxGpsAccuracy = 80,
+    this.userId = 0,
   });
 
   final String name;
@@ -232,6 +234,11 @@ class Profile {
   /// The admin allows check-in without internet (saved on the phone, sent later).
   final bool offlineAllowed;
 
+  /// Worst GPS accuracy (metres) the server accepts.
+  final double maxGpsAccuracy;
+
+  final int userId;
+
   bool get onFieldWork => awayType == 'field_work';
 
   bool get checkedIn => today?.isOpen ?? false;
@@ -266,6 +273,8 @@ class Profile {
           ? PhotoKind.selfie
           : switch (settings['check_in_photo']) { 'office' => PhotoKind.office, 'selfie' => PhotoKind.selfie, _ => null },
       offlineAllowed: settings['offline_check_in'] == true,
+      userId: _int(user['id']),
+      maxGpsAccuracy: (settings['max_gps_accuracy'] as num?)?.toDouble() ?? 80,
     );
   }
 }

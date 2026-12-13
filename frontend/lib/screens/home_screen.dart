@@ -7,6 +7,7 @@ import '../actions.dart';
 import '../i18n.dart';
 import '../models.dart';
 import 'notifications_screen.dart';
+import '../services/offline_queue.dart';
 import '../services/tracker.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -64,6 +65,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final p = state.profile!;
     final selfie = p.pendingSelfie;
     final showSelfie = selfie != null && selfie.timeLeft > Duration.zero;
+    // With no connection the buttons still work when the admin allows offline check-in.
+    final blocked = state.offline && !p.offlineAllowed;
 
     return SafeArea(
       child: RefreshIndicator(
@@ -78,7 +81,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: TextStyle(fontSize: 14, color: AppColors.muted),
             ),
             const SizedBox(height: 14),
-            if (state.offline) ...[const _OfflineBanner(), const SizedBox(height: 12)],
+            if (state.offline) ...[_OfflineBanner(canQueue: p.offlineAllowed), const SizedBox(height: 12)],
+            if (state.waitingToSend > 0) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StatusPill.orange(tr('waitingToSend', {'n': state.waitingToSend})),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (showSelfie) ...[
               _SelfieAlert(request: selfie, onTap: () => _guard(() => AppActions.periodicSelfie(context))),
               const SizedBox(height: 12),
@@ -96,7 +106,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 12),
             ],
-            if (!p.checkedIn && !p.finishedToday) ..._idle(p, state.offline) else ..._working(p, state.offline),
+            if (state.queuedToday != null)
+              ..._queuedDay(p, state.queuedToday!, blocked)
+            else if (!p.checkedIn && !p.finishedToday)
+              ..._idle(p, state.offline, blocked)
+            else
+              ..._working(p, blocked),
           ],
         ),
       ),
@@ -106,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   L10n get l10n => L10n.instance;
 
   // --- Not checked in yet ---
-  List<Widget> _idle(Profile p, bool offline) {
+  List<Widget> _idle(Profile p, bool offline, bool blocked) {
     return [
       _TodayCard(profile: p),
       if (p.dayStatus == 'holiday' || p.dayStatus == 'leave') ...[
@@ -127,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         fontSize: 18,
         letterSpacing: l10n.isArabic ? 0 : 1,
         busy: _busy,
-        onPressed: offline ? null : () => _guard(() => AppActions.checkIn(context)),
+        onPressed: blocked ? null : () => _guard(() => AppActions.checkIn(context)),
       ),
       const SizedBox(height: 12),
       Text(p.onFieldWork ? tr('checkInHintField') : tr('checkInHint'),
@@ -145,8 +160,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ];
   }
 
+  // --- Checked in or out on this phone, not sent yet ---
+  List<Widget> _queuedDay(Profile p, OfflineItem item, bool blocked) {
+    final checkedIn = item.type == 'check_in';
+    return [
+      AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            StatusPill.orange(tr('offlineCheckedIn')),
+            const Spacer(),
+            Flexible(child: Text(p.area?.name ?? '', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: AppColors.muted))),
+          ]),
+          const SizedBox(height: 16),
+          Text(checkedIn ? tr('checkedInAt') : tr('checkedOutAt', {'t': ''}).trim(), style: TextStyle(fontSize: 14, color: AppColors.muted)),
+          Text(l10n.time(item.capturedAt), style: const TextStyle(fontSize: 34, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
+        ]),
+      ),
+      const SizedBox(height: 24),
+      if (checkedIn)
+        PillButton(
+          label: tr('checkOut'),
+          icon: Icons.logout,
+          color: AppColors.red,
+          height: 64,
+          fontSize: 18,
+          letterSpacing: l10n.isArabic ? 0 : 1,
+          busy: _busy,
+          onPressed: blocked ? null : () => _guard(() => AppActions.checkOut(context)),
+        )
+      else
+        AppCard(
+          color: AppColors.greenSoft,
+          child: Row(children: [
+            IconBubble(icon: Icons.check_rounded, background: AppColors.green, color: Colors.white),
+            const SizedBox(width: 14),
+            Expanded(child: Text(tr('doneToday'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.greenText))),
+          ]),
+        ),
+    ];
+  }
+
   // --- Checked in, or finished for today ---
-  List<Widget> _working(Profile p, bool offline) {
+  List<Widget> _working(Profile p, bool blocked) {
     final today = p.today!;
     final worked = today.workedMinutes ?? DateTime.now().difference(today.checkInAt).inMinutes;
     final outside = today.outsideMinutes + (p.openExit != null ? DateTime.now().difference(p.openExit!.exitedAt).inMinutes : 0);
@@ -208,7 +263,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           fontSize: 18,
           letterSpacing: l10n.isArabic ? 0 : 1,
           busy: _busy,
-          onPressed: offline ? null : () => _guard(() => AppActions.checkOut(context)),
+          onPressed: blocked ? null : () => _guard(() => AppActions.checkOut(context)),
         ),
       ] else
         AppCard(
@@ -543,7 +598,10 @@ class _SmallButton extends StatelessWidget {
 }
 
 class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner();
+  const _OfflineBanner({required this.canQueue});
+
+  /// Offline check-in is allowed: say the buttons still work.
+  final bool canQueue;
 
   @override
   Widget build(BuildContext context) {
@@ -557,7 +615,7 @@ class _OfflineBanner extends StatelessWidget {
           child: Text.rich(
             TextSpan(children: [
               TextSpan(text: '${tr('offlineTitle')} ', style: const TextStyle(fontWeight: FontWeight.w600)),
-              TextSpan(text: tr('offlineText')),
+              TextSpan(text: tr(canQueue ? 'offlineTextQueue' : 'offlineText')),
             ]),
             style: const TextStyle(fontSize: 14, height: 1.4, color: Colors.white),
           ),

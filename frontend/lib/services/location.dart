@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:geolocator/geolocator.dart';
@@ -36,10 +37,14 @@ class LocationHelper {
     }
   }
 
-  static Future<Position> current() async {
+  /// [gpsProvider]: on Android, read from the GPS chip itself rather than the fused provider, so the phone keeps a
+  /// GPS fix whose satellite time can check the time of an offline check-in.
+  static Future<Position> current({bool gpsProvider = false}) async {
     await ensurePermission();
     return Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 25)),
+      locationSettings: gpsProvider && Platform.isAndroid
+          ? AndroidSettings(accuracy: LocationAccuracy.high, forceLocationManager: true, timeLimit: const Duration(seconds: 25))
+          : const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 25)),
     );
   }
 
