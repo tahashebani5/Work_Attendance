@@ -4,6 +4,7 @@
     $pendingReviews = \App\Models\AreaExit::visibleTo($admin)->where('status', 'pending_review')->count();
     $pendingRequests = \App\Models\EmployeeRequest::visibleTo($admin)->where('status', 'pending')->count();
     $pendingDevices = $isAdmin ? \App\Models\Device::where('is_approved', false)->count() : 0;
+    $pendingOffline = $isAdmin ? \App\Models\OfflineSubmission::pending()->count() : 0;
     // [route, active pattern, label, icon path, badge, admins only]
     $menu = [
         ['admin.dashboard', 'admin.dashboard', __('Dashboard'), 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z', 0, false],
@@ -11,6 +12,7 @@
         ['admin.requests.index', 'admin.requests.*', __('Requests'), 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11', $pendingRequests, false],
         ['admin.exits.index', 'admin.exits.*', __('Area exits'), 'M10 17l-5-5 5-5M5 12h11a5 5 0 0 1 5 5v2', $pendingReviews, false],
         ['admin.selfies.index', 'admin.selfies.*', __('Selfies'), 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 0, false],
+        ['admin.offline.index', 'admin.offline.*', __('Offline check-ins'), 'M1 1l22 22M16.7 11.1A10.9 10.9 0 0 1 19 12.6M5 12.6a10.9 10.9 0 0 1 5.2-2.5M10.7 5.1A16 16 0 0 1 22.6 9M1.4 9a16 16 0 0 1 4.3-2.7M8.5 16.1a6 6 0 0 1 7 0M12 20h.01', $pendingOffline, true],
         ['admin.reports.index', 'admin.reports.*', __('Reports'), 'M3 3v18h18M8 17v-6M13 17V7M18 17v-4', 0, false],
         ['admin.locations.index', 'admin.locations.*', __('Work areas'), 'M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', 0, true],
         ['admin.shifts.index', 'admin.shifts.*', __('Shifts'), 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', 0, true],

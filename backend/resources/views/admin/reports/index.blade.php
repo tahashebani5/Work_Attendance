@@ -59,6 +59,7 @@
                     <td>@if ($a->status === 'late')<span class="pill o"><i></i>{{ __('Late :n m', ['n' => $a->late_minutes]) }}</span>@else<span class="pill g"><i></i>{{ __('On time') }}</span>@endif
                         @if ($a->check_out_missing)<span class="pill r"><i></i>{{ __('Check-out not recorded') }}</span>@endif
                         @foreach (array_unique(array_filter([$a->checkInBy?->name, $a->checkOutBy?->name])) as $by)<span class="pill bl"><i></i>{{ __('On behalf') }} · {{ $by }}</span>@endforeach
+                        @if ($a->check_in_offline || $a->check_out_offline)@php($synced = $a->offlineSubmissions->max('created_at'))<span class="pill n" title="{{ __('Recorded on the phone without internet and sent later') }}"><i></i>{{ __('Offline') }}@if ($synced) · {{ __('synced :t', ['t' => $synced->format('H:i')]) }}@endif</span>@endif
                         @if ($a->early_leave_minutes)<span class="pill o"><i></i>{{ __('Left early') }} {{ __(':n min', ['n' => $a->early_leave_minutes]) }}</span>@endif</td>
                     <td class="end"><a class="b2 bs" href="{{ route('admin.reports.show', $a) }}">{{ __('Details') }}</a></td>
                 </tr>

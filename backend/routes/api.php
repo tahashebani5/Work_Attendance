@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\OfflineSyncController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\NotificationController;
@@ -24,6 +25,7 @@ Route::prefix('v1')->group(function () {
 
         Route::post('attendance/check-in', [AttendanceController::class, 'checkIn']);
         Route::post('attendance/check-out', [AttendanceController::class, 'checkOut']);
+        Route::post('attendance/offline', [OfflineSyncController::class, 'store'])->middleware('throttle:30,1');
         Route::get('attendance/history', [AttendanceController::class, 'history']);
 
         Route::post('location/ping', [LocationController::class, 'ping'])->middleware('throttle:30,1');

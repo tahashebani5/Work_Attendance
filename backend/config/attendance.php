@@ -22,6 +22,9 @@ return [
     // Open days are marked "check-out not recorded" (for admin review) this many minutes after the shift ends.
     'missing_check_out_after_minutes' => 120,
 
+    // An offline check-in or check-out older than this when it reaches the server goes to admin review.
+    'offline_max_hours' => (int) env('ATTENDANCE_OFFLINE_MAX_HOURS', 72),
+
     // How many minutes before the shift start an employee may check in.
     'early_check_in_minutes' => 60,
 

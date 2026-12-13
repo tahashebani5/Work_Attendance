@@ -85,10 +85,11 @@ class AttendanceService
      * Records a check-in at $at. Shared by the phone, automatic check-in, the admin (on behalf) and offline sync:
      * it holds the shift, window and lateness rules, the permanent event and the day summary.
      * Presence (area, QR, device) is the caller's job. Without a position the work area's point is stored.
+     * The photo is an upload, or the path of one already stored (an offline item approved later).
      *
      * @param  array{device_id?: int|null, actor_id?: int|null, reason?: string|null, client_request_id?: string|null, photo_kind?: string|null, offline?: bool, enforce_window?: bool}  $meta
      */
-    public function recordCheckIn(User $user, CarbonImmutable $at, ?array $position, ?UploadedFile $photo, string $method, array $meta = []): Attendance
+    public function recordCheckIn(User $user, CarbonImmutable $at, ?array $position, UploadedFile|string|null $photo, string $method, array $meta = []): Attendance
     {
         $day = $at->startOfDay();
         [$location, $shift] = $this->assignment($user, $day);
@@ -131,7 +132,7 @@ class AttendanceService
                     'check_in_lat' => $position['latitude'],
                     'check_in_lng' => $position['longitude'],
                     'check_in_accuracy' => $position['accuracy'],
-                    'check_in_selfie' => $photo ? $this->selfies->storePhoto($photo, $user->id, 'checkin') : null,
+                    'check_in_selfie' => $photo instanceof UploadedFile ? $this->selfies->storePhoto($photo, $user->id, 'checkin') : $photo,
                     'check_in_photo_kind' => $kind,
                     'check_in_method' => $method,
                     'check_in_offline' => $offline,
@@ -171,7 +172,7 @@ class AttendanceService
      *
      * @param  array{device_id?: int|null, actor_id?: int|null, reason?: string|null, client_request_id?: string|null, photo_kind?: string|null, offline?: bool}  $meta
      */
-    public function recordCheckOut(Attendance $attendance, CarbonImmutable $at, ?array $position, ?UploadedFile $photo, string $method, array $meta = []): Attendance
+    public function recordCheckOut(Attendance $attendance, CarbonImmutable $at, ?array $position, UploadedFile|string|null $photo, string $method, array $meta = []): Attendance
     {
         if ($attendance->check_out_at !== null) {
             throw new AttendanceException('This day is already checked out.', 'already_checked_out');
@@ -194,7 +195,7 @@ class AttendanceService
                     'check_out_lat' => $position['latitude'] ?? null,
                     'check_out_lng' => $position['longitude'] ?? null,
                     'check_out_accuracy' => $position['accuracy'] ?? null,
-                    'check_out_selfie' => $photo ? $this->selfies->storePhoto($photo, $attendance->user_id, 'checkout') : null,
+                    'check_out_selfie' => $photo instanceof UploadedFile ? $this->selfies->storePhoto($photo, $attendance->user_id, 'checkout') : $photo,
                     'check_out_photo_kind' => $kind,
                     'check_out_method' => $method,
                     'check_out_offline' => (bool) ($meta['offline'] ?? false),

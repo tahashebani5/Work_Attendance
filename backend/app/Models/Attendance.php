@@ -47,6 +47,11 @@ class Attendance extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function offlineSubmissions(): HasMany
+    {
+        return $this->hasMany(OfflineSubmission::class);
+    }
+
     /** The admin who checked the employee in on their behalf. */
     public function checkInBy(): BelongsTo
     {

@@ -20,7 +20,7 @@ class ReportController extends Controller
         $to = $request->input('to', today()->toDateString());
 
         $viewer = $request->user();
-        $query = Attendance::with('user', 'workLocation', 'checkInBy', 'checkOutBy')->visibleTo($viewer)
+        $query = Attendance::with(['user', 'workLocation', 'checkInBy', 'checkOutBy', 'offlineSubmissions' => fn ($q) => $q->where('status', 'applied')])->visibleTo($viewer)
             ->withCount([
                 'areaExits',
                 'selfieRequests as selfies_missed_count' => fn ($q) => $q->where('status', 'missed'),

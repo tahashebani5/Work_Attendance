@@ -65,6 +65,13 @@
         <span class="v" style="color:var(--red2)">{{ $stats['missing_check_outs'] }}</span>
         <span class="go">{{ __('Review now') }} →</span>
     </a>
+    @if (auth()->user()->isAdmin())
+    <a class="kpi" href="{{ route('admin.offline.index') }}">
+        <span class="k">{{ __('Offline items to review') }}</span>
+        <span class="v" style="color:var(--orange)">{{ $stats['offline_pending'] }}</span>
+        <span class="go">{{ __('Review now') }} →</span>
+    </a>
+    @endif
 </section>
 
 @if ($escalated->isNotEmpty())

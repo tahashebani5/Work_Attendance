@@ -8,6 +8,7 @@ use App\Models\Attendance;
 use App\Models\Device;
 use App\Models\EmployeeRequest;
 use App\Models\Holiday;
+use App\Models\OfflineSubmission;
 use App\Models\SelfieRequest;
 use App\Models\User;
 use App\Models\WorkLocation;
@@ -71,6 +72,7 @@ class DashboardController extends Controller
                 'missed_selfies' => SelfieRequest::visibleTo($viewer)->whereDate('requested_at', $today)->where('status', 'missed')->count(),
                 'pending_devices' => $viewer->isAdmin() ? Device::where('is_approved', false)->count() : 0,
                 'missing_check_outs' => Attendance::visibleTo($viewer)->missingCheckOut()->count(),
+                'offline_pending' => $viewer->isAdmin() ? OfflineSubmission::pending()->count() : 0,
                 'on_leave' => $rows->where('state', 'on_leave')->count(),
             ],
             'holiday' => $holidays->first(),

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AnnouncementController;
+use App\Http\Controllers\Admin\OfflineReviewController;
 use App\Http\Controllers\Admin\OnBehalfController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\AreaExitController;
@@ -84,6 +85,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
             Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
             Route::post('audit/verify', [AuditLogController::class, 'verify'])->name('audit.verify');
+            Route::get('offline', [OfflineReviewController::class, 'index'])->name('offline.index');
+            Route::post('offline/{submission}/approve', [OfflineReviewController::class, 'approve'])->name('offline.approve');
+            Route::post('offline/{submission}/reject', [OfflineReviewController::class, 'reject'])->name('offline.reject');
             Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         });
