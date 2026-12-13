@@ -89,6 +89,25 @@ class OnBehalfTest extends TestCase
         $this->assertSame(0, $day->early_leave_minutes);
     }
 
+    public function test_on_behalf_check_out_closes_the_day_the_time_belongs_to(): void
+    {
+        $headers = $this->login();
+        foreach ([0, 1] as $offset) {
+            $this->travelTo(now()->startOfWeek()->addDays($offset)->setTime(8, 5));
+            $this->apiCheckIn($headers)->assertCreated();
+            $this->travelTo(now()->setTime(18, 1));
+            $this->artisan('attendance:missing-checkouts')->assertSuccessful();
+        }
+
+        $monday = now()->startOfWeek();
+        $this->onBehalf(['action' => 'check_out', 'reason' => self::REASON, 'at' => $monday->copy()->setTime(16, 0)->format('Y-m-d H:i')])
+            ->assertSessionHasNoErrors();
+
+        $days = $this->employee->attendances()->orderBy('check_in_at')->get();
+        $this->assertSame([false, true], $days->pluck('check_out_missing')->all());
+        $this->assertSame($monday->copy()->setTime(16, 0)->toDateTimeString(), $days[0]->check_out_at->toDateTimeString());
+    }
+
     public function test_check_out_before_check_in_time_is_rejected(): void
     {
         $this->apiCheckIn($this->login())->assertCreated();

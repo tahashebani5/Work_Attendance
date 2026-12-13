@@ -302,11 +302,10 @@ class AttendanceService
         $reason = $this->assertReason($reason);
         $at ??= CarbonImmutable::now();
 
-        $attendance = $employee->attendances()
-            ->whereNull('check_out_at')
-            ->with('shift')
-            ->latest('check_in_at')
-            ->first();
+        // The day the time belongs to: the latest one without a check-out that began before it.
+        // With several days marked "check-out not recorded", the admin closes each one by its own time.
+        $unclosed = $employee->attendances()->whereNull('check_out_at')->with('shift')->latest('check_in_at');
+        $attendance = (clone $unclosed)->where('check_in_at', '<=', $at)->first() ?? $unclosed->first();
 
         if (! $attendance) {
             throw new AttendanceException('The employee is not checked in.', 'not_checked_in');
