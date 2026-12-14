@@ -108,7 +108,7 @@
     const map = L.map('map').setView(start, 17);
     osmLayer().addTo(map);
     const marker = L.marker(start, { draggable: true }).addTo(map);
-    const circle = L.circle(start, { radius: parseInt(radius.value) || 150, color: '#2563EB', weight: 2.5, fillOpacity: .13 }).addTo(map);
+    const circle = L.circle(start, { radius: parseInt(radius.value) || 150, color: '#0B6B5C', weight: 2.5, fillOpacity: .13 }).addTo(map);
 
     function showRadius() {
         const r = parseInt(radius.value) || 0;
@@ -135,14 +135,14 @@
     const polyInput = document.getElementById('polygon'), help = document.getElementById('mapHelp');
     const polyTools = document.getElementById('polyTools'), radiusBox = document.getElementById('radiusBox');
     let points = []; try { points = JSON.parse(polyInput.value || '[]') || []; } catch (e) { points = []; }
-    const poly = L.polygon([], { color: '#2563EB', weight: 2.5, fillOpacity: .13 });
+    const poly = L.polygon([], { color: '#0B6B5C', weight: 2.5, fillOpacity: .13 });
     let corners = [];
     const shape = () => document.querySelector('input[name=shape]:checked').value;
     function drawPoly() {
         corners.forEach(c => map.removeLayer(c)); corners = [];
         poly.setLatLngs(points);
         points.forEach((p, i) => {
-            const c = L.circleMarker(p, { radius: 6, color: '#1D4ED8', fillColor: '#fff', fillOpacity: 1, weight: 2 }).addTo(map);
+            const c = L.circleMarker(p, { radius: 6, color: '#08473D', fillColor: '#fff', fillOpacity: 1, weight: 2 }).addTo(map);
             c.on('mousedown', () => { map.dragging.disable(); map.on('mousemove', move); map.once('mouseup', () => { map.off('mousemove', move); map.dragging.enable(); }); });
             function move(e) { points[i] = [+e.latlng.lat.toFixed(7), +e.latlng.lng.toFixed(7)]; poly.setLatLngs(points); c.setLatLng(e.latlng); save(); }
             corners.push(c);

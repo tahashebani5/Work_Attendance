@@ -81,9 +81,9 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
             <h2>{{ __('Location trail') }}</h2>
             <div class="legend">
-                <span><i style="background:#16A34A"></i>{{ __('Inside area') }}</span>
-                <span><i style="background:#DC2626"></i>{{ __('Outside area') }}</span>
-                <span><i style="background:#2563EB"></i>{{ __('Check-in') }}</span>
+                <span><i style="background:#0B6B5C"></i>{{ __('Inside area') }}</span>
+                <span><i style="background:#B42318"></i>{{ __('Outside area') }}</span>
+                <span><i style="background:#15211E"></i>{{ __('Check-in') }}</span>
             </div>
         </div>
         @if ($mapArea && $mapPings->isNotEmpty())
@@ -180,11 +180,11 @@
         const pings = {!! json_encode($mapPings) !!};
         const map = L.map('map').setView([area.lat, area.lng], 16);
         osmLayer().addTo(map);
-        const circle = L.circle([area.lat, area.lng], { radius: area.r, color: '#2563EB', weight: 2, fillOpacity: .1 }).addTo(map);
+        const circle = L.circle([area.lat, area.lng], { radius: area.r, color: '#0B6B5C', weight: 2, fillOpacity: .1 }).addTo(map);
         L.polyline(pings.map(p => [p.lat, p.lng]), { color: '#64748B', opacity: .6, dashArray: '4 6' }).addTo(map);
         pings.forEach(p => L.circleMarker([p.lat, p.lng], {
             radius: p.edge ? 8 : 6, weight: 2, color: '#fff', fillOpacity: 1,
-            fillColor: p.edge ? '#2563EB' : (p.in ? '#16A34A' : '#DC2626'),
+            fillColor: p.edge ? '#15211E' : (p.in ? '#0B6B5C' : '#B42318'),
         }).bindTooltip(p.t).addTo(map));
         map.fitBounds(circle.getBounds().extend(L.latLngBounds(pings.map(p => [p.lat, p.lng]))), { padding: [20, 20] });
     })();

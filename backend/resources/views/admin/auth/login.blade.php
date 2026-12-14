@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('Sign in') }} · {{ config('app.name') }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
     @include('admin.partials.styles')
     <style>
         .login{display:flex;flex-wrap:wrap;min-height:100vh}
@@ -31,11 +31,11 @@
         </div>
         <div>
             <svg class="pic" viewBox="0 0 300 180" aria-hidden="true">
-                <circle cx="150" cy="90" r="78" fill="#2563EB" fill-opacity="0.16" stroke="#3B82F6" stroke-width="2" stroke-dasharray="6 6"></circle>
-                <circle cx="150" cy="90" r="40" fill="#2563EB" fill-opacity="0.18"></circle>
-                <path d="M150 112s-16-14-16-26a16 16 0 0 1 32 0c0 12-16 26-16 26z" fill="#2563EB"></path>
+                <circle cx="150" cy="90" r="78" fill="#0B6B5C" fill-opacity="0.16" stroke="#0E8A76" stroke-width="2" stroke-dasharray="6 6"></circle>
+                <circle cx="150" cy="90" r="40" fill="#0B6B5C" fill-opacity="0.18"></circle>
+                <path d="M150 112s-16-14-16-26a16 16 0 0 1 32 0c0 12-16 26-16 26z" fill="#0B6B5C"></path>
                 <circle cx="150" cy="86" r="6" fill="#fff"></circle>
-                <g stroke="#0F1B33" stroke-width="3">
+                <g stroke="#15211E" stroke-width="3">
                     <circle cx="105" cy="70" r="7" fill="#22C55E"></circle><circle cx="190" cy="120" r="7" fill="#22C55E"></circle>
                     <circle cx="120" cy="130" r="7" fill="#22C55E"></circle><circle cx="200" cy="60" r="7" fill="#22C55E"></circle>
                     <circle cx="262" cy="40" r="7" fill="#EF4444"></circle>

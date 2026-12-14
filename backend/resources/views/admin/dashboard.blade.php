@@ -1,14 +1,65 @@
 @extends('admin.layout')
 @section('title', __('Dashboard'))
 
+@push('head')
+<style>
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.day{padding:22px 24px 18px;gap:20px}
+.day .head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 40px}
+.count-line{margin:0;line-height:1}
+.count-line .big{font-size:52px;font-weight:700;letter-spacing:-.03em}
+.count-line .of{font-size:22px;color:var(--muted);font-weight:500;margin-inline-start:6px}
+.key{list-style:none;margin:0;padding:0 0 4px;display:flex;flex-wrap:wrap;gap:8px 26px;font-size:14px}
+.key li{display:flex;align-items:center;gap:8px}.key li.warn{color:var(--red2);font-weight:600}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+.sw.ok{background:var(--primary)}.sw.late{background:var(--amber)}.sw.ring{border-radius:50%;box-shadow:inset 0 0 0 2px var(--red)}.sw.out{border-radius:50%;background:var(--red)}
+.ribbon{position:relative;height:96px;margin-top:4px;direction:ltr}
+[dir=rtl] .ribbon{direction:rtl}
+.ribbon .band{position:absolute;top:0;bottom:22px;background:#EEF4F0;border-radius:6px}
+.ribbon .grace{position:absolute;top:0;bottom:22px;background:repeating-linear-gradient(135deg,#D7E8DF 0 4px,#EEF4F0 4px 8px)}
+.ribbon .band-label{position:absolute;top:6px;margin-inline-start:8px;font-size:12.5px;color:#3D5A50;white-space:nowrap}
+.ribbon .axis{position:absolute;inset-inline:0;bottom:22px;height:1px;background:var(--input)}
+.ribbon .tick{position:absolute;bottom:22px;width:3px;margin-inline-start:-1px;border-radius:2px 2px 0 0}
+.ribbon .tick.ok{background:var(--primary)}.ribbon .tick.late{background:var(--amber)}
+.ribbon .now{position:absolute;top:-6px;bottom:16px;width:2px;background:var(--text)}
+.ribbon .now span{position:absolute;top:-2px;inset-inline-start:8px;font-size:12.5px;font-weight:600;white-space:nowrap;background:#fff;padding:0 4px}
+.ribbon .hours{position:absolute;inset-inline:0;bottom:0;height:18px;font-size:12px;color:var(--muted)}
+.ribbon .hours span{position:absolute;transform:translateX(-50%)}
+[dir=rtl] .ribbon .hours span{transform:translateX(50%)}
+.decide ul{list-style:none;margin:0;padding:0}
+.decide li a,.decide li .idle{display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line2);text-decoration:none;color:var(--text);font-size:14px}
+.decide li:last-child a,.decide li:last-child .idle{border-bottom:0}
+.decide li a:hover .l{text-decoration:underline}
+.decide .cnt{min-width:30px;font-size:20px;font-weight:700}
+.decide .cnt.r{color:var(--red)}.decide .cnt.o{color:#B45309}.decide .cnt.g{color:var(--primary)}
+.decide .idle{color:var(--muted)}.decide .idle .cnt{color:#8A958F}
+.decide .l{flex-grow:1}.decide .go{font-size:13px;font-weight:600;color:var(--primary)}
+.decide .urgent{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:10px;background:#FDECEA;color:#7A1A10;text-decoration:none;font-size:14px;line-height:1.45}
+.decide .urgent:hover{background:#FBE0DC;color:#7A1A10}
+</style>
+@endpush
+
 @section('content')
-@php($initials = fn ($name) => \Illuminate\Support\Str::of($name)->explode(' ')->filter()->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->join(''))
+
+@php
+    $initials = fn ($name) => \Illuminate\Support\Str::of($name)->explode(' ')->filter()->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->join('');
+    $isAdmin = auth()->user()->isAdmin();
+    // [count, label, link, action, tone]: tone colours the number.
+    $decisions = array_values(array_filter([
+        [$stats['pending_reviews'], __('Reasons to review'), route('admin.exits.index'), __('Review'), 'r'],
+        [$stats['missing_check_outs'], __('Check-outs to review'), route('admin.reports.index', ['missing' => 1, 'from' => now()->subYear()->toDateString()]), __('Review'), 'r'],
+        $isAdmin ? [$stats['offline_pending'], __('Offline items to review'), route('admin.offline.index'), __('Review'), 'o'] : null,
+        [$stats['pending_requests'], __('Requests to answer'), route('admin.requests.index'), __('Answer'), 'o'],
+        $isAdmin ? [$stats['pending_devices'], __('Phones to approve'), route('admin.employees.index'), __('Approve'), 'g'] : null,
+        [$stats['missed_selfies'], __('Missed selfies'), route('admin.selfies.index', ['status' => 'missed']), __('See selfies'), 'r'],
+    ]));
+    $onTime = max(0, $stats['present'] - $stats['late']);
+@endphp
 
 <header class="ph">
     <div style="display:flex;flex-direction:column;gap:6px">
-        <span class="eyebrow">{{ __('Live attendance') }}</span>
-        <h1>{{ __('Today') }} — {{ now()->translatedFormat('l, j M Y') }}</h1>
-        <span class="sub" style="display:flex;align-items:center;gap:8px"><span class="live"></span>{{ __('Auto-refreshes every 30 seconds · Last update :t', ['t' => now()->format('H:i:s')]) }}</span>
+        <h1>{{ now()->translatedFormat('l, j F') }}</h1>
+        <span class="sub" style="display:flex;align-items:center;gap:8px;font-size:14px"><span class="live"></span>{{ __('Updated :t, refreshes every 30 seconds', ['t' => now()->format('H:i')]) }}</span>
     </div>
     <form method="GET" class="tools">
         <label class="fl">{{ __('Work area') }}
@@ -24,101 +75,96 @@
     </form>
 </header>
 
-<section class="kpis" aria-label="{{ __('Today in numbers') }}">
-    <div class="kpi">
-        <span class="k">{{ __('Present') }}</span>
-        <span class="v">{{ $stats['present'] }}<small> / {{ $stats['scheduled'] }}</small></span>
-        <div class="meter"><div style="width: {{ $stats['scheduled'] ? round($stats['present'] / $stats['scheduled'] * 100) : 0 }}%"></div></div>
+<section class="card day" aria-labelledby="dayTitle">
+    <h2 id="dayTitle" class="sr">{{ __('Today\'s arrivals') }}</h2>
+    <div class="head">
+        <p class="count-line"><span class="big num">{{ $stats['present'] }}</span> <span class="of">{{ __('of :n here today', ['n' => $stats['scheduled']]) }}</span></p>
+        <ul class="key">
+            <li><i class="sw ok" aria-hidden="true"></i>{{ __(':n on time', ['n' => $onTime]) }}</li>
+            <li><i class="sw late" aria-hidden="true"></i>{{ $stats['late'] ? __(':n late, :m min on average', ['n' => $stats['late'], 'm' => $stats['avg_late']]) : __(':n late', ['n' => 0]) }}</li>
+            <li><i class="sw ring" aria-hidden="true"></i>{{ __(':n not checked in', ['n' => $stats['absent']]) }}</li>
+            @if ($stats['outside'])<li class="warn"><i class="sw out" aria-hidden="true"></i>{{ __(':n outside the area now', ['n' => $stats['outside']]) }}</li>@endif
+            <li class="muted">{{ __(':n on leave or holiday', ['n' => $counts['away']]) }}</li>
+        </ul>
     </div>
-    <div class="kpi">
-        <span class="k">{{ __('Late') }}</span>
-        <span class="v" style="color:var(--orange)">{{ $stats['late'] }}</span>
-        <span class="x">{{ $stats['late'] ? __('Avg. :n min late', ['n' => $stats['avg_late']]) : __('Everyone on time') }}</span>
+    <div class="ribbon" role="img" aria-label="{{ __('Check-in times today: :a on time, :b late', ['a' => $onTime, 'b' => $stats['late']]) }}">
+        @if ($timeline['shift'])
+            <div class="band" style="inset-inline-start:{{ $timeline['shift']['left'] }}%;width:{{ $timeline['shift']['width'] }}%"></div>
+            <div class="grace" style="inset-inline-start:{{ $timeline['shift']['left'] }}%;width:{{ $timeline['shift']['grace'] }}%"></div>
+            <span class="band-label" style="inset-inline-start:{{ $timeline['shift']['left'] }}%">{{ $timeline['shift']['label'] }}</span>
+        @endif
+        <div class="axis"></div>
+        @foreach ($timeline['ticks'] as $t)
+            <span class="tick {{ $t['late'] ? 'late' : 'ok' }}" title="{{ $t['title'] }}" style="inset-inline-start:{{ $t['left'] }}%;height:{{ $t['height'] }}px"></span>
+        @endforeach
+        @if ($timeline['now'])
+            <div class="now" style="inset-inline-start:{{ $timeline['now']['left'] }}%"><span>{{ $timeline['now']['label'] }}</span></div>
+        @endif
+        <div class="hours num">
+            @foreach ($timeline['hours'] as $h)<span style="inset-inline-start:{{ $h['left'] }}%">{{ $h['label'] }}</span>@endforeach
+        </div>
     </div>
-    <div class="kpi">
-        <span class="k">{{ __('Absent') }}</span>
-        <span class="v" style="color:var(--red2)">{{ $stats['absent'] }}</span>
-        <span class="x">{{ __('No check-in yet') }}</span>
-    </div>
-    <div class="kpi {{ $stats['outside'] ? 'alarm' : '' }}">
-        <span class="k">{{ __('Outside area now') }}</span>
-        <span class="v" style="color:var(--red2)">{{ $stats['outside'] }}</span>
-        @if ($stats['outside_long'])<span class="x" style="color:var(--red2);font-weight:600">{{ __(':n over :m min', ['n' => $stats['outside_long'], 'm' => config('attendance.exit_escalate_minutes')]) }}</span>@endif
-    </div>
-    <a class="kpi" href="{{ route('admin.exits.index') }}">
-        <span class="k">{{ __('Reasons to review') }}</span>
-        <span class="v" style="color:var(--orange)">{{ $stats['pending_reviews'] }}</span>
-        <span class="go">{{ __('Review now') }} →</span>
-    </a>
-    <a class="kpi" href="{{ route('admin.selfies.index', ['status' => 'missed']) }}">
-        <span class="k">{{ __('Missed selfies') }}</span>
-        <span class="v" style="color:var(--red2)">{{ $stats['missed_selfies'] }}</span>
-        <span class="go">{{ __('See selfies') }} →</span>
-    </a>
-    <a class="kpi" href="{{ route('admin.employees.index') }}">
-        <span class="k">{{ __('Phones to approve') }}</span>
-        <span class="v" style="color:var(--primary2)">{{ $stats['pending_devices'] }}</span>
-        <span class="go">{{ __('Approve') }} →</span>
-    </a>
-    <a class="kpi" href="{{ route('admin.reports.index', ['missing' => 1, 'from' => now()->subYear()->toDateString()]) }}">
-        <span class="k">{{ __('Check-outs to review') }}</span>
-        <span class="v" style="color:var(--red2)">{{ $stats['missing_check_outs'] }}</span>
-        <span class="go">{{ __('Review now') }} →</span>
-    </a>
-    @if (auth()->user()->isAdmin())
-    <a class="kpi" href="{{ route('admin.offline.index') }}">
-        <span class="k">{{ __('Offline items to review') }}</span>
-        <span class="v" style="color:var(--orange)">{{ $stats['offline_pending'] }}</span>
-        <span class="go">{{ __('Review now') }} →</span>
-    </a>
-    @endif
 </section>
 
-@if ($escalated->isNotEmpty())
-    <div class="alertbar" role="alert">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v4M12 17.5v.5"></path></svg>
-        <span class="txt"><strong>{{ __('Outside too long with no reason:') }}</strong>
-            {{ $escalated->map(fn ($x) => $x->user->name.' ('.__(':n min', ['n' => $x->minutesOutside()]).')')->join(', ') }}</span>
-        <a class="b1 bs red" href="{{ route('admin.exits.index', ['status' => 'open']) }}">{{ __('Open area exits') }}</a>
-    </div>
-@endif
-
 <div class="cols">
-    <section class="card wide" style="padding:16px 18px;gap:12px">
+    <section class="card wide" style="padding:18px 20px;gap:12px">
         @if ($map)
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap">
                 <div>
-                    <h2>{{ __('Positions now · :area', ['area' => $map['area']['name']]) }}</h2>
+                    <h2>{{ __('Where people are now') }}</h2>
                     <span class="sub">{{ ! empty($map['area']['polygon']) ? __(':n employees on this site', ['n' => $map['employees']]) : __('Work area radius :r m · :n employees on this site', ['r' => $map['area']['r'], 'n' => $map['employees']]) }}</span>
                 </div>
                 <div class="legend">
-                    <span><i style="background:#16A34A"></i>{{ __('In area :n', ['n' => $map['counts']['inside'] ?? 0]) }}</span>
-                    <span><i style="background:#DC2626"></i>{{ __('Outside :n', ['n' => $map['counts']['outside'] ?? 0]) }}</span>
-                    <span><i style="background:#fff;box-shadow:inset 0 0 0 2px #64748B"></i>{{ __('No signal :n', ['n' => $map['counts']['nosignal'] ?? 0]) }}</span>
+                    <span><i style="background:#0B6B5C"></i>{{ __('In area :n', ['n' => $map['counts']['inside'] ?? 0]) }}</span>
+                    <span><i style="background:#B42318"></i>{{ __('Outside :n', ['n' => $map['counts']['outside'] ?? 0]) }}</span>
+                    <span><i style="background:#fff;box-shadow:inset 0 0 0 2px #6B7772"></i>{{ __('No signal :n', ['n' => $map['counts']['nosignal'] ?? 0]) }}</span>
                 </div>
             </div>
             <div id="map" class="map" role="img" aria-label="{{ __('Map of the work area with employee positions') }}"></div>
         @else
-            <h2>{{ __('Positions now') }}</h2>
+            <h2>{{ __('Where people are now') }}</h2>
             <p class="muted" style="margin:0">{{ __('Add a work area to see employee positions on the map.') }} <a href="{{ route('admin.locations.create') }}">{{ __('Add work area') }}</a></p>
         @endif
     </section>
 
-    <section class="card narrow feed" style="padding:16px 18px;gap:4px">
-        <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px">
-            <h2>{{ __('Live activity') }}</h2>
-            <a href="{{ route('admin.exits.index', ['status' => 'all']) }}" style="font-size:13px;font-weight:600;text-decoration:none">{{ __('See all') }}</a>
-        </div>
-        @forelse ($activity as $e)
-            <div class="item">
-                <span class="time num">{{ $e['at']->format('H:i') }}</span>
-                <span class="what"><strong>{{ $e['name'] }}</strong> {{ $e['text'] }}
-                    @if ($e['pill'])<span class="pill {{ $e['pill'][0] }}" style="margin-inline-start:4px"><i></i>{{ $e['pill'][1] }}</span>@endif</span>
+    <div class="narrow" style="display:flex;flex-direction:column;gap:20px">
+        <section class="card decide" style="padding:18px 20px 8px;gap:8px" aria-labelledby="decideTitle">
+            <h2 id="decideTitle">{{ __('Needs your decision') }}</h2>
+            @foreach ($escalated as $x)
+                <a class="urgent" href="{{ route('admin.exits.index', ['status' => 'open']) }}">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v4M12 17.5v.5"></path></svg>
+                    <span>{!! __(':name has been outside the area for :n min and gave no reason', ['name' => '<b>'.e($x->user->name).'</b>', 'n' => $x->minutesOutside()]) !!}</span>
+                </a>
+            @endforeach
+            <ul>
+                @foreach ($decisions as [$n, $label, $link, $action, $tone])
+                    <li>
+                        @if ($n > 0)
+                            <a href="{{ $link }}"><span class="cnt num {{ $tone }}">{{ $n }}</span><span class="l">{{ $label }}</span><span class="go">{{ $action }}</span></a>
+                        @else
+                            <div class="idle"><span class="cnt num">0</span><span class="l">{{ $label }}</span></div>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+
+        <section class="card feed" style="padding:18px 20px;gap:4px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px">
+                <h2>{{ __('Live activity') }}</h2>
+                <a href="{{ route('admin.exits.index', ['status' => 'all']) }}" style="font-size:13px;font-weight:600;text-decoration:none">{{ __('See all') }}</a>
             </div>
-        @empty
-            <p class="muted" style="margin:8px 0">{{ __('Nothing has happened yet today.') }}</p>
-        @endforelse
-    </section>
+            @forelse ($activity as $e)
+                <div class="item">
+                    <span class="time num">{{ $e['at']->format('H:i') }}</span>
+                    <span class="what"><strong>{{ $e['name'] }}</strong> {{ $e['text'] }}
+                        @if ($e['pill'])<span class="pill {{ $e['pill'][0] }}" style="margin-inline-start:4px"><i></i>{{ $e['pill'][1] }}</span>@endif</span>
+                </div>
+            @empty
+                <p class="muted" style="margin:8px 0">{{ __('Nothing has happened yet today.') }}</p>
+            @endforelse
+        </section>
+    </div>
 </div>
 
 <section class="panel">
@@ -190,15 +236,15 @@
         const a = data.area;
         const map = L.map('map', { scrollWheelZoom: false }).setView([a.lat, a.lng], 17);
         osmLayer().addTo(map);
-        const style = { color: '#2563EB', weight: 2, fillOpacity: .12 };
+        const style = { color: '#0B6B5C', weight: 2, fillOpacity: .10 };
         const circle = (a.polygon ? L.polygon(a.polygon, style) : L.circle([a.lat, a.lng], Object.assign({ radius: a.r }, style))).addTo(map);
         const bounds = circle.getBounds();
-        const colors = { inside: '#16A34A', outside: '#DC2626', nosignal: '#FFFFFF' };
+        const colors = { inside: '#0B6B5C', outside: '#B42318', nosignal: '#FFFFFF' };
         data.points.forEach(p => {
             if (p.lat === null) return;
             const m = L.circleMarker([p.lat, p.lng], {
                 radius: 7, weight: p.state === 'nosignal' ? 3 : 2,
-                color: p.state === 'nosignal' ? '#64748B' : '#FFFFFF',
+                color: p.state === 'nosignal' ? '#6B7772' : '#FFFFFF',
                 fillColor: colors[p.state], fillOpacity: 1,
             }).addTo(map);
             const label = p.name + (p.minutes !== null ? ' · ' + p.minutes + ' ' + data.labels.min : '');

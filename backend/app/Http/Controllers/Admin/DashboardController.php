@@ -78,6 +78,7 @@ class DashboardController extends Controller
             'holiday' => $holidays->first(),
             'escalated' => AreaExit::ongoing()->visibleTo($viewer)->whereNotNull('escalated_at')->with('user')->get(),
             'map' => $this->mapData($areaId, $locations, $viewer),
+            'timeline' => $this->timeline($rows),
             'activity' => $this->activity($today, $viewer),
         ]);
     }
@@ -112,6 +113,66 @@ class DashboardController extends Controller
         }
 
         return compact('user', 'attendance', 'exit', 'state', 'scheduled', 'groups', 'shift');
+    }
+
+    /**
+     * Today's arrivals on one line: a mark per check-in, the most common shift (with its grace minutes) and now.
+     * Positions are percentages of the window, which is 06:00–18:00 widened to fit the shift, the arrivals and now.
+     */
+    private function timeline(Collection $rows): array
+    {
+        $today = today();
+        $minute = fn ($t) => (int) floor($today->diffInMinutes($t, false));
+
+        $arrivals = $rows->filter(fn ($r) => $r['attendance']?->check_in_at)
+            ->map(fn ($r) => ['name' => $r['user']->name, 'at' => $r['attendance']->check_in_at, 'late' => $r['attendance']->status === 'late'])
+            ->sortBy('at')->values();
+
+        $shift = $rows->filter(fn ($r) => $r['scheduled'] && $r['shift'])
+            ->groupBy(fn ($r) => $r['shift']->id)->sortByDesc(fn ($g) => $g->count())->first()?->first()['shift'];
+
+        $from = 6 * 60;
+        $to = 18 * 60;
+        $start = $end = null;
+        if ($shift) {
+            $start = $minute($shift->startsAt($today));
+            $end = $minute($shift->endsAt($today));
+            $from = min($from, intdiv(max(0, $start - 60), 60) * 60);
+            $to = max($to, (int) ceil(($end + 60) / 60) * 60);
+        }
+        if ($arrivals->isNotEmpty()) {
+            $from = min($from, intdiv(max(0, $minute($arrivals->first()['at'])), 60) * 60);
+        }
+        $now = $minute(now());
+        $to = min(max($to, (int) ceil(($now + 30) / 60) * 60), 36 * 60);
+
+        $pct = fn (int $m) => round(min(100, max(0, ($m - $from) / ($to - $from) * 100)), 3);
+
+        $hours = [];
+        for ($h = (int) ceil($from / 120) * 120; $h <= $to; $h += 120) {
+            $hours[] = ['left' => $pct($h), 'label' => sprintf('%02d:00', intdiv($h, 60) % 24)];
+        }
+
+        return [
+            'ticks' => $arrivals->map(fn ($a, $i) => [
+                'left' => $pct($minute($a['at'])),
+                'height' => 26 + ($i * 7) % 30,
+                'late' => $a['late'],
+                'title' => $a['name'].' '.$a['at']->format('H:i'),
+            ])->all(),
+            'shift' => $shift ? [
+                'left' => $pct($start),
+                'width' => $pct($end) - $pct($start),
+                'grace' => $pct($start + $shift->grace_minutes) - $pct($start),
+                'label' => __('Shift :from to :to, late after :grace', [
+                    'from' => substr($shift->start_time, 0, 5),
+                    'to' => substr($shift->end_time, 0, 5),
+                    'grace' => $shift->startsAt($today)->addMinutes($shift->grace_minutes)->format('H:i'),
+                ]),
+            ] : null,
+            'now' => $now >= $from && $now <= $to ? ['left' => $pct($now), 'label' => __('Now :t', ['t' => now()->format('H:i')])] : null,
+            'hours' => $hours,
+        ];
     }
 
     /** Latest position of everyone checked in, for one work area. */

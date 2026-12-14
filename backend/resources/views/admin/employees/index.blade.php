@@ -25,7 +25,7 @@
             <circle cx="44" cy="42" r="11" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"></circle>
             <path d="M26 70a18 18 0 0 1 36 0" fill="none" stroke="#94A3B8" stroke-width="2"></path>
             <path d="M72 40h26M72 52h18" stroke="#CBD5E1" stroke-width="4" stroke-linecap="round"></path>
-            <circle cx="96" cy="20" r="14" fill="#2563EB"></circle><path d="M96 13v14M89 20h14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"></path>
+            <circle cx="96" cy="20" r="14" fill="#0B6B5C"></circle><path d="M96 13v14M89 20h14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"></path>
         </svg>
         <div>
             <h2>{{ __('No employees yet') }}</h2>
@@ -54,7 +54,7 @@
 @else
     @foreach ($pendingDevices as $d)
         <div class="notice">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"></rect><path d="M11 18h2"></path></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B6B5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"></rect><path d="M11 18h2"></path></svg>
             <span class="txt"><strong>{{ __('A phone is waiting for approval.') }}</strong>
                 {{ __(':name signed in from a new :model. They can\'t check in until you approve it.', ['name' => $d->user->name, 'model' => $d->model ?? $d->platform ?? __('phone')]) }}</span>
             <form class="inline" method="POST" action="{{ route('admin.devices.approve', $d) }}">@csrf<button class="b1 bs">{{ __('Approve phone') }}</button></form>
