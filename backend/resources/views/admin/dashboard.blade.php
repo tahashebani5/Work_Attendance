@@ -3,16 +3,13 @@
 
 @push('head')
 <style>
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.day{padding:22px 24px 18px;gap:20px}
-.day .head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 40px}
-.count-line{margin:0;line-height:1}
-.count-line .big{font-size:52px;font-weight:700;letter-spacing:-.03em}
-.count-line .of{font-size:22px;color:var(--muted);font-weight:500;margin-inline-start:6px}
-.key{list-style:none;margin:0;padding:0 0 4px;display:flex;flex-wrap:wrap;gap:8px 26px;font-size:14px}
-.key li{display:flex;align-items:center;gap:8px}.key li.warn{color:var(--red2);font-weight:600}
+.day{padding:18px 24px;gap:22px}
+.day .head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px}
+.kpis .kpi .v{font-size:30px;align-self:flex-start}
+.key{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px;font-size:13px;color:var(--muted)}
+.key li{display:flex;align-items:center;gap:8px}
 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
-.sw.ok{background:var(--primary)}.sw.late{background:var(--amber)}.sw.ring{border-radius:50%;box-shadow:inset 0 0 0 2px var(--red)}.sw.out{border-radius:50%;background:var(--red)}
+.sw.ok{background:var(--primary)}.sw.late{background:var(--amber)}
 .ribbon{position:relative;height:96px;margin-top:4px;direction:ltr}
 [dir=rtl] .ribbon{direction:rtl}
 .ribbon .band{position:absolute;top:0;bottom:22px;background:#EEF4F0;border-radius:6px}
@@ -75,16 +72,42 @@
     </form>
 </header>
 
+<section class="kpis" aria-label="{{ __('Today in numbers') }}">
+    <div class="kpi">
+        <span class="k">{{ __('Here today') }}</span>
+        <span class="v num" dir="ltr">{{ $stats['present'] }}<small> / {{ $stats['scheduled'] }}</small></span>
+        <div class="meter"><div style="width: {{ $stats['scheduled'] ? round($stats['present'] / $stats['scheduled'] * 100) : 0 }}%"></div></div>
+    </div>
+    <div class="kpi">
+        <span class="k">{{ __('On time') }}</span>
+        <span class="v num" style="color:var(--primary)">{{ $onTime }}</span>
+    </div>
+    <div class="kpi">
+        <span class="k">{{ __('Late') }}</span>
+        <span class="v num" style="color:#B45309">{{ $stats['late'] }}</span>
+        <span class="x">{{ $stats['late'] ? __('Avg. :n min late', ['n' => $stats['avg_late']]) : __('Everyone on time') }}</span>
+    </div>
+    <div class="kpi">
+        <span class="k">{{ __('Not checked in') }}</span>
+        <span class="v num" style="color:var(--red2)">{{ $stats['absent'] }}</span>
+    </div>
+    <div class="kpi {{ $stats['outside'] ? 'alarm' : '' }}">
+        <span class="k">{{ __('Outside area now') }}</span>
+        <span class="v num" style="color:var(--red2)">{{ $stats['outside'] }}</span>
+        @if ($stats['outside_long'])<span class="x" style="color:var(--red2);font-weight:600">{{ __(':n over :m min', ['n' => $stats['outside_long'], 'm' => config('attendance.exit_escalate_minutes')]) }}</span>@endif
+    </div>
+    <div class="kpi">
+        <span class="k">{{ __('On leave or holiday') }}</span>
+        <span class="v num" style="color:#2F4A5E">{{ $counts['away'] }}</span>
+    </div>
+</section>
+
 <section class="card day" aria-labelledby="dayTitle">
-    <h2 id="dayTitle" class="sr">{{ __('Today\'s arrivals') }}</h2>
     <div class="head">
-        <p class="count-line"><span class="big num">{{ $stats['present'] }}</span> <span class="of">{{ __('of :n here today', ['n' => $stats['scheduled']]) }}</span></p>
+        <h2 id="dayTitle">{{ __('Today\'s arrivals') }}</h2>
         <ul class="key">
-            <li><i class="sw ok" aria-hidden="true"></i>{{ __(':n on time', ['n' => $onTime]) }}</li>
-            <li><i class="sw late" aria-hidden="true"></i>{{ $stats['late'] ? __(':n late, :m min on average', ['n' => $stats['late'], 'm' => $stats['avg_late']]) : __(':n late', ['n' => 0]) }}</li>
-            <li><i class="sw ring" aria-hidden="true"></i>{{ __(':n not checked in', ['n' => $stats['absent']]) }}</li>
-            @if ($stats['outside'])<li class="warn"><i class="sw out" aria-hidden="true"></i>{{ __(':n outside the area now', ['n' => $stats['outside']]) }}</li>@endif
-            <li class="muted">{{ __(':n on leave or holiday', ['n' => $counts['away']]) }}</li>
+            <li><i class="sw ok" aria-hidden="true"></i>{{ __('On time') }}</li>
+            <li><i class="sw late" aria-hidden="true"></i>{{ __('Late') }}</li>
         </ul>
     </div>
     <div class="ribbon" role="img" aria-label="{{ __('Check-in times today: :a on time, :b late', ['a' => $onTime, 'b' => $stats['late']]) }}">

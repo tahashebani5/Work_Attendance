@@ -30,8 +30,9 @@ class DashboardTest extends TestCase
     public function test_headline_counts_who_is_here(): void
     {
         $this->actingAs($this->admin)->get('/admin')->assertOk()
-            ->assertSee('<span class="big num">1</span>', false)
-            ->assertSee(__('of :n here today', ['n' => 1]));
+            ->assertSee('<section class="kpis"', false)
+            ->assertSee('<span class="v num" dir="ltr">1<small> / 1</small></span>', false)
+            ->assertSee(__('Here today'));
     }
 
     public function test_arrivals_timeline_marks_each_check_in_and_the_shift(): void
@@ -44,13 +45,12 @@ class DashboardTest extends TestCase
             ->assertSee(__('Now :t', ['t' => '10:42']));
     }
 
-    public function test_decision_list_replaces_the_tiles(): void
+    public function test_decision_list_links_to_each_queue(): void
     {
         $this->actingAs($this->admin)->get('/admin')->assertOk()
             ->assertSee(__('Needs your decision'))
             ->assertSee(__('Offline items to review'))
-            ->assertSee(route('admin.offline.index'), false)
-            ->assertDontSee('class="kpis"', false);
+            ->assertSee(route('admin.offline.index'), false);
     }
 
     public function test_sidebar_is_grouped(): void

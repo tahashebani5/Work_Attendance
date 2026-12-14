@@ -610,13 +610,6 @@
     "Records": "السجلات",
     "Setup": "الإعداد",
     "Today's arrivals": "وصول الموظفين اليوم",
-    "of :n here today": "من :n حاضرون اليوم",
-    ":n on time": ":n في الموعد",
-    ":n late, :m min on average": ":n متأخرون، بمتوسط :m د",
-    ":n late": ":n متأخرون",
-    ":n not checked in": ":n لم يسجّلوا الحضور",
-    ":n outside the area now": ":n خارج المنطقة الآن",
-    ":n on leave or holiday": ":n في إجازة أو عطلة",
     "Shift :from to :to, late after :grace": "الوردية من :from إلى :to، تأخير بعد :grace",
     "Now :t": "الآن :t",
     "Check-in times today: :a on time, :b late": "أوقات الحضور اليوم: :a في الموعد، :b متأخرون",
@@ -626,5 +619,8 @@
     "Requests to answer": "طلبات بانتظار الرد",
     "Answer": "رد",
     "Review": "مراجعة",
-    ":name has been outside the area for :n min and gave no reason": ":name خارج المنطقة منذ :n د ولم يذكر سبباً"
+    ":name has been outside the area for :n min and gave no reason": ":name خارج المنطقة منذ :n د ولم يذكر سبباً",
+    "Here today": "حاضرون اليوم",
+    "Not checked in": "لم يسجّلوا الحضور",
+    "On leave or holiday": "في إجازة أو عطلة"
 }
