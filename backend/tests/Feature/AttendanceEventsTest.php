@@ -10,11 +10,12 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\AttendanceSetup;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class AttendanceEventsTest extends TestCase
 {
-    use AttendanceSetup, RefreshDatabase;
+    use AdminApi, AttendanceSetup, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -78,7 +79,7 @@ class AttendanceEventsTest extends TestCase
         $this->postJson('/api/v1/requests', ['type' => 'correction', 'starts_on' => today()->toDateString(), 'start_time' => '08:00', 'reason' => 'Gate scanner was down'], $headers)->assertCreated();
 
         $admin = User::factory()->admin()->create();
-        $this->actingAs($admin)->post('/admin/requests/'.EmployeeRequest::sole()->id.'/review', ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->adminApi('POST', 'requests/'.EmployeeRequest::sole()->id.'/review', ['decision' => 'approved'], $admin)->assertOk();
 
         return $admin;
     }
@@ -106,9 +107,12 @@ class AttendanceEventsTest extends TestCase
         $attendance = $this->employee->attendances()->sole();
         $first = AttendanceEvent::orderBy('id')->first();
 
-        $this->actingAs($admin)->get('/admin/reports/'.$attendance->id)
-            ->assertOk()
-            ->assertSeeInOrder(['08:40', '08:00'])
-            ->assertSee(__('Replaced by').' #'.($first->id + 1));
+        $events = $this->adminApi('GET', 'reports/attendance/'.$attendance->id, [], $admin)->assertOk()->json('data.events');
+
+        $this->assertSame([$first->id, $first->id + 1], array_column($events, 'id'));
+        $this->assertStringContainsString('T08:40:00', $events[0]['occurred_at']);
+        $this->assertTrue($events[0]['superseded']);
+        $this->assertStringContainsString('T08:00:00', $events[1]['occurred_at']);
+        $this->assertSame('correction', $events[1]['method']);
     }
 }

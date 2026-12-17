@@ -1,14 +1,28 @@
-# Employee attendance tracking app
+# نظام الحضور والغياب — مصلحة السجل التجاري (جنزور)
 
 | Folder | What |
 |---|---|
-| `backend/` | Laravel API + admin panel + MySQL database (see `backend/README.md`) |
-| `frontend/` | Flutter mobile app for employees (see `frontend/README.md`) |
-| `attendance-app-plan.md` | The project plan |
+| `backend/` | Laravel 13 server: database, mobile API (`/api/v1`) and admin API (`/api/v1/admin`). No web pages except the QR kiosk. |
+| `dashboard/` | **Admin dashboard** — a separate Laravel web app (Arabic, RTL). Reads and changes data only through the admin API. |
+| `frontend/` | Flutter app for employees (Android / iOS). Talks to `backend` through `/api/v1`. |
+| `SETUP-MAC.md` | **Step-by-step guide to run and test everything on a Mac (Arabic, all commands).** |
 
-## Quick start
+## Quick start (Mac)
 
-1. **Backend**: `cd backend` → `composer install` → `copy .env.example .env` → `php artisan key:generate` → set MySQL in `.env` → `php artisan migrate --seed` → `php artisan serve --host=0.0.0.0 --port=8000`, plus `php artisan schedule:work` in a second terminal.
-2. **Admin panel**: http://localhost:8000/admin (`admin@example.com` / `password`). Set your real office location in *Work areas*.
-3. **App**: `cd frontend` → `flutter create --org com.attendance --project-name attendance_app --platforms android,ios .` → `dart run tool/setup.dart` → `flutter pub get` → copy `.env.example` to `.env` and set `API_URL=http://<your-PC-IP>:8000/api/v1` → `flutter run`.
-4. Log in on the phone with `EMP001` / `password`.
+```bash
+# 1. backend  → http://localhost:8000
+cd backend && composer install && cp .env.example .env && php artisan key:generate
+sed -i '' 's/^DB_CONNECTION=.*/DB_CONNECTION=sqlite/; s/^DB_DATABASE=/# DB_DATABASE=/' .env && touch database/database.sqlite
+php artisan migrate --seed && php artisan db:seed --class=DemoDataSeeder
+php artisan serve --host=0.0.0.0 --port=8000          # + in another terminal: php artisan schedule:work
+
+# 2. dashboard → http://localhost:8080  (admin@example.com / password)
+cd ../dashboard && composer install && cp .env.example .env && php artisan key:generate
+php artisan serve --port=8080
+
+# 3. app (API_URL in frontend/.env, e.g. http://127.0.0.1:8000/api/v1 for the iOS simulator)
+cd ../frontend && flutter create --org com.attendance --project-name attendance_app --platforms android,ios . \
+  && dart run tool/setup.dart && flutter pub get && cp .env.example .env && flutter run
+```
+
+Phone login: `EMP001` / `password` (or `IT-101`…`IT-107` from the demo data).

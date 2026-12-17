@@ -1,4 +1,4 @@
-# Attendance backend (Laravel API + Admin panel)
+# Attendance backend (Laravel API)
 
 Laravel 13 · MySQL · Sanctum API tokens · Firebase push (optional) · OpenStreetMap + Leaflet (free maps, no key)
 
@@ -10,7 +10,7 @@ Laravel 13 · MySQL · Sanctum API tokens · Firebase push (optional) · OpenStr
 | Models | `app/Models` |
 | Business logic (geofence, check-in rules, selfies, push) | `app/Services` |
 | Mobile API (`/api/v1/...`) | `routes/api.php`, `app/Http/Controllers/Api` |
-| Admin panel (`/admin`) | `routes/web.php`, `app/Http/Controllers/Admin`, `resources/views/admin` |
+| Admin API (`/api/v1/admin/...`) for the dashboard web app (`../dashboard`) | `routes/api.php`, `app/Http/Controllers/Api/Admin`, `app/Support/AdminPresenter.php`, `app/Services/AdminOverview.php` |
 | Scheduled jobs (selfie requests, exit reminders, auto check-out) | `app/Console/Commands`, `routes/console.php` |
 | Settings | `config/attendance.php` and `.env` |
 | Tests | `tests/Feature/AttendanceFlowTest.php` |
@@ -38,7 +38,7 @@ php artisan key:generate
    ```powershell
    php artisan schedule:work
    ```
-5. Open the admin panel: http://localhost:8000/admin
+5. Run the admin dashboard (separate project, see `../dashboard/README.md`) and sign in with
    - Admin: `admin@example.com` / `password`
    - Demo employee (for the app): `EMP001` / `password`
 
@@ -46,9 +46,15 @@ php artisan key:generate
 
 Run the tests: `php artisan test`
 
-## Admin panel look and languages
+## Admin dashboard
 
-The admin panel follows the Claude Design dashboard: dark navy sidebar, KPI cards, a live map of employee positions, a live activity feed and a status filter on today's table (the dashboard refreshes itself every 30 seconds). It works in **English and Arabic (right-to-left)**: use the language button at the bottom of the sidebar or on the sign-in page. Arabic texts are in `lang/ar.json`. The name in the sidebar comes from `APP_NAME` in `.env`.
+The old Blade admin panel (`/admin`) was removed. The admin dashboard is now the separate Laravel web app in `../dashboard`,
+which uses the **admin API** below. Sign in with `POST /api/v1/admin/auth/login` (email + password) to get a Bearer token
+(named `admin-dashboard`; phone tokens are refused). Admins see everything; department managers only their departments
+and none of the setup endpoints. Messages follow `Accept-Language` (`ar` / `en`). Every change made through the admin API
+is written to the permanent audit log, as before.
+
+Optional demo data (IT department, a day of attendance, pending items): `php artisan db:seed --class=DemoDataSeeder`.
 
 ## Maps (free, no key)
 

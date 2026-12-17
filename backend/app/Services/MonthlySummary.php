@@ -28,7 +28,7 @@ class MonthlySummary
                 'selfieRequests as selfies_missed' => fn ($q) => $q->where('status', 'missed'),
                 'areaExits as exits',
             ])
-            ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
             ->get()
             ->keyBy(fn (Attendance $a) => $a->work_date->toDateString());
 

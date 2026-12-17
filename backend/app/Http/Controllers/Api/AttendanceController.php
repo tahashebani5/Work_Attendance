@@ -66,7 +66,7 @@ class AttendanceController extends ApiController
 
         $items = $request->user()->attendances()
             ->with('workLocation')
-            ->whereBetween('work_date', [$month->toDateString(), $month->endOfMonth()->toDateString()])
+            ->whereDate('work_date', '>=', $month->toDateString())->whereDate('work_date', '<=', $month->endOfMonth()->toDateString())
             ->orderByDesc('work_date')
             ->get();
 

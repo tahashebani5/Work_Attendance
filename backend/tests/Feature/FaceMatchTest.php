@@ -11,11 +11,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class FaceMatchTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     public function test_admin_uploads_reference_photo_and_check_in_selfie_gets_a_score(): void
     {
@@ -29,11 +30,12 @@ class FaceMatchTest extends TestCase
         $employee = User::factory()->create(['employee_code' => 'E1', 'work_location_id' => $office->id, 'shift_id' => $shift->id]);
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin)->put("/admin/employees/{$employee->id}", [
+        // The dashboard sends the employee form as multipart POST, with the reference photo.
+        $this->adminApi('POST', "employees/{$employee->id}", [
             'name' => $employee->name, 'email' => $employee->email, 'annual_leave_days' => 21, 'is_active' => 1,
             'work_location_id' => $office->id, 'shift_id' => $shift->id,
             'face_photo' => UploadedFile::fake()->image('me.jpg'),
-        ])->assertSessionHasNoErrors();
+        ], $admin, multipart: true)->assertOk();
         $this->assertNotNull($employee->fresh()->face_photo_path);
         $this->app['auth']->forgetGuards();
 
@@ -47,7 +49,7 @@ class FaceMatchTest extends TestCase
         $this->assertSame(42.4, Attendance::sole()->check_in_face_score);
 
         $this->app['auth']->forgetGuards();
-        $this->actingAs($admin)->get('/admin/reports/'.Attendance::sole()->id)->assertOk()->assertSee('Face mismatch 42%');
+        $this->adminApi('GET', 'reports/attendance/'.Attendance::sole()->id, [], $admin)->assertOk()->assertJsonPath('data.check_in.face_score', 42.4);
     }
 
     public function test_matching_is_off_by_default(): void

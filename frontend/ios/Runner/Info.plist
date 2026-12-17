@@ -80,5 +80,11 @@
 		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>
+	<!-- Local testing: lets the app reach the Laravel server on this Mac / LAN over http. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

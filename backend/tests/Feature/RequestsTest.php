@@ -14,11 +14,12 @@ use App\Models\WorkLocation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class RequestsTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     private const LAT = 32.8872;
 
@@ -49,9 +50,7 @@ class RequestsTest extends TestCase
     /** Review as the manager in the admin panel, then go back to being the phone app. */
     private function review(string $decision): void
     {
-        $this->actingAs($this->manager)->post('/admin/requests/'.EmployeeRequest::latest('id')->first()->id.'/review', ['decision' => $decision])->assertSessionHasNoErrors();
-        $this->app['auth']->forgetGuards();
-        $this->flushSession();
+        $this->adminApi('POST', 'requests/'.EmployeeRequest::latest('id')->first()->id.'/review', ['decision' => $decision], $this->manager)->assertOk();
     }
 
     private function ask(array $data)
@@ -83,12 +82,12 @@ class RequestsTest extends TestCase
         $request = EmployeeRequest::sole();
         $this->assertNotNull($request->attachment_path);
 
-        $this->actingAs($this->manager)->post("/admin/requests/{$request->id}/review", ['decision' => 'approved', 'review_note' => 'Get well'])->assertRedirect();
+        $this->adminApi('POST', "requests/{$request->id}/review", ['decision' => 'approved', 'review_note' => 'Get well'], $this->manager)->assertOk();
 
         $this->assertSame('approved', $request->fresh()->status);
         $this->assertSame('request_reviewed', AppNotification::where('user_id', $this->employee->id)->latest('id')->first()->type);
-        $this->actingAs($this->manager)->get('/admin')->assertSee('<span class="pill bl"><i></i>On leave</span>', false);
-        $this->actingAs($this->manager)->get("/admin/requests/{$request->id}/attachment")->assertOk();
+        $this->adminApi('GET', 'overview', [], $this->manager)->assertOk()->assertJsonPath('rows.0.state', 'on_leave')->assertJsonPath('counts.on_leave', 1);
+        $this->adminApi('GET', "requests/{$request->id}/attachment", [] , $this->manager)->assertOk();
     }
 
     public function test_approved_permission_means_no_exit_alarm(): void
@@ -120,7 +119,7 @@ class RequestsTest extends TestCase
     {
         $yesterday = today()->subDays(3); // the Friday before
         $this->ask(['type' => 'correction', 'starts_on' => $yesterday->toDateString(), 'start_time' => '08:30', 'end_time' => '17:00', 'reason' => 'Phone was dead'])->assertCreated();
-        $this->actingAs($this->manager)->post('/admin/requests/'.EmployeeRequest::sole()->id.'/review', ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->adminApi('POST', 'requests/'.EmployeeRequest::sole()->id.'/review', ['decision' => 'approved'], $this->manager)->assertOk();
 
         $day = Attendance::sole();
         $this->assertTrue($day->corrected);

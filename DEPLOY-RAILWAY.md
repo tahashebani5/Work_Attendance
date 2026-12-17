@@ -106,7 +106,7 @@ Click **Deploy**. When the deploy is green, **delete the `RUN_SEED` variable** (
 
 ## 5. Check it
 
-- Open `https://YOUR-DOMAIN/admin` and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+- The admin panel is now the separate `dashboard/` app: deploy it as a second service with `SIJIL_API_URL=https://YOUR-DOMAIN`, then sign in there with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 - Go to **Work areas** and move "Main office" to your real office.
 - `https://YOUR-DOMAIN/up` should show a green "Application up" page.
 

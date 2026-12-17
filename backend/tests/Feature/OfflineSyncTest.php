@@ -13,12 +13,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AdminApi;
 use Tests\Concerns\AttendanceSetup;
 use Tests\TestCase;
 
 class OfflineSyncTest extends TestCase
 {
-    use AttendanceSetup, RefreshDatabase;
+    use AdminApi, AttendanceSetup, RefreshDatabase;
 
     private const REASON = 'Phone had rebooted; time confirmed with the guard';
 
@@ -100,9 +101,9 @@ class OfflineSyncTest extends TestCase
         $submission = OfflineSubmission::sole();
         $this->assertContains('time_unverified', $submission->flags);
 
-        $this->actingAs($this->admin)->post("/admin/offline/{$submission->id}/approve", [
+        $this->adminApi('POST', "offline/{$submission->id}/approve", [
             'reason' => self::REASON, 'at' => $this->day->setTime(8, 5)->format('Y-m-d H:i'),
-        ])->assertSessionHasNoErrors();
+        ])->assertSuccessful();
 
         $day = Attendance::sole();
         $this->assertSame('08:05', $day->check_in_at->format('H:i'));
@@ -117,8 +118,8 @@ class OfflineSyncTest extends TestCase
         $this->offline('check_in', '08:05', '10:00', ['sync_boot_id' => '8'])->assertOk();
         $submission = OfflineSubmission::sole();
 
-        $this->actingAs($this->admin)->post("/admin/offline/{$submission->id}/reject", ['reason' => '   '])->assertSessionHasErrors('reason');
-        $this->actingAs($this->admin)->post("/admin/offline/{$submission->id}/reject", ['reason' => self::REASON])->assertSessionHasNoErrors();
+        $this->adminApi('POST', "offline/{$submission->id}/reject", ['reason' => '   '])->assertJsonValidationErrors('reason');
+        $this->adminApi('POST', "offline/{$submission->id}/reject", ['reason' => self::REASON])->assertSuccessful();
 
         $this->assertSame('rejected', $submission->fresh()->status);
         $this->assertSame(0, Attendance::count());
@@ -198,10 +199,10 @@ class OfflineSyncTest extends TestCase
             'device_wall_time' => $this->day->setTime(10, 5)->toIso8601String(),
         ])->assertOk();
 
-        $this->actingAs($this->admin)->get('/admin/offline')->assertOk()
-            ->assertSee(__('Phone clock was off by :n min', ['n' => 120]))
-            ->assertSee(__('Automatic date & time was off'))
-            ->assertSee(__('GPS time differs by :n min', ['n' => 35]));
+        $item = $this->adminApi('GET', 'offline')->assertOk()->json('data.0');
+        $this->assertSame(120, intdiv(abs($item['phone_clock_offset_seconds']), 60));
+        $this->assertContains('auto_time_off', $item['notes']);
+        $this->assertSame(35, intdiv(abs($item['gps_offset_seconds']), 60));
     }
 
     public function test_report_and_dashboard_show_offline_items(): void
@@ -210,11 +211,10 @@ class OfflineSyncTest extends TestCase
         $this->offline('check_out', '15:00', '15:10', ['sync_boot_id' => '8'], id: 'off-2')->assertOk()->assertJsonPath('status', 'pending_review');
         $range = '?from='.$this->day->toDateString().'&to='.$this->day->addDay()->toDateString();
 
-        $this->actingAs($this->admin)->get('/admin/reports'.$range)->assertOk()
-            ->assertSee(__('Offline').' · '.__('synced :t', ['t' => '10:00']));
-        $this->actingAs($this->admin)->get('/admin')->assertOk()
-            ->assertSee(__('Offline items to review'))
-            ->assertSee(route('admin.offline.index'), false);
+        $this->adminApi('GET', 'reports/attendance'.$range)->assertOk()
+            ->assertJsonPath('data.0.check_in_offline', true);
+        $this->adminApi('GET', 'overview')->assertOk()->assertJsonPath('stats.offline_pending', 1);
+        $this->adminApi('GET', 'badges')->assertOk()->assertJsonPath('offline', 1);
     }
 
     public function test_auto_method_in_manual_mode_does_not_skip_the_photo(): void
@@ -250,7 +250,7 @@ class OfflineSyncTest extends TestCase
         $manager = User::factory()->create();
         \App\Models\Department::create(['name' => 'Ops', 'manager_id' => $manager->id]);
 
-        $this->actingAs($manager)->get('/admin/offline')->assertForbidden();
+        $this->adminApi('GET', 'offline', [] , $manager)->assertForbidden();
     }
 
     /** A GPS fix one minute before the capture whose satellite time puts the capture at $time. */

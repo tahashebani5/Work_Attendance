@@ -10,11 +10,12 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class AuditLogIntegrityTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     public function test_entries_get_consecutive_seq_and_a_valid_chain(): void
     {
@@ -92,13 +93,14 @@ class AuditLogIntegrityTest extends TestCase
         $admin = User::factory()->admin()->create();
         AuditLog::record('setting_changed', null, ['mode' => ['photo', 'auto']], 'attendance_mode', 'تجربة الوضع التلقائي');
 
-        $this->actingAs($admin)->get('/admin/audit')
+        $this->adminApi('GET', 'audit', [], $admin)
             ->assertOk()
-            ->assertSee('تجربة الوضع التلقائي')
-            ->assertSee('#1');
+            ->assertJsonPath('data.0.reason', 'تجربة الوضع التلقائي')
+            ->assertJsonPath('data.0.seq', 1);
 
-        $this->actingAs($admin)->post('/admin/audit/verify')
-            ->assertRedirect()
-            ->assertSessionHas('status', __('Log chain intact'));
+        $this->adminApi('POST', 'audit/verify', [], $admin)
+            ->assertOk()
+            ->assertJsonPath('intact', true)
+            ->assertJsonPath('broken_at', null);
     }
 }

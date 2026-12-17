@@ -10,11 +10,12 @@ use App\Services\KioskCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class LocationFeaturesTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     private const LAT = 32.8872;
 
@@ -53,20 +54,20 @@ class LocationFeaturesTest extends TestCase
     public function test_admin_draws_a_polygon_and_wifi_list(): void
     {
         $d = 0.0005;
-        $this->actingAs($this->admin)->put("/admin/locations/{$this->office->id}", [
+        $this->adminApi('PUT', "locations/{$this->office->id}", [
             'name' => 'Office', 'latitude' => 1, 'longitude' => 1, 'radius_meters' => 150, 'is_active' => 1, 'shape' => 'polygon',
             'polygon' => json_encode([[self::LAT - $d, self::LNG - $d], [self::LAT - $d, self::LNG + $d], [self::LAT + $d, self::LNG + $d], [self::LAT + $d, self::LNG - $d]]),
             'wifi_bssids' => "AA:BB:CC:DD:EE:01\naa:bb:cc:dd:ee:02", 'require_wifi' => 1,
-        ])->assertSessionHasNoErrors();
+        ])->assertSuccessful();
 
         $area = $this->office->fresh();
         $this->assertTrue($area->hasPolygon());
         $this->assertEqualsWithDelta(self::LAT, $area->latitude, 0.00001); // center moved to the shape
         $this->assertSame(['aa:bb:cc:dd:ee:01', 'aa:bb:cc:dd:ee:02'], $area->bssids());
 
-        $this->actingAs($this->admin)->put("/admin/locations/{$this->office->id}", [
+        $this->adminApi('PUT', "locations/{$this->office->id}", [
             'name' => 'Office', 'latitude' => 1, 'longitude' => 1, 'radius_meters' => 150, 'shape' => 'polygon', 'polygon' => '[[1,1],[2,2]]',
-        ])->assertSessionHasErrors('polygon');
+        ])->assertJsonValidationErrors('polygon');
     }
 
     public function test_office_wifi_is_required_when_switched_on(): void
@@ -81,7 +82,7 @@ class LocationFeaturesTest extends TestCase
 
     public function test_qr_kiosk_check_in(): void
     {
-        $this->actingAs($this->admin)->post("/admin/locations/{$this->office->id}/kiosk")->assertRedirect();
+        $this->adminApi('POST', "locations/{$this->office->id}/kiosk")->assertOk()->assertJsonPath('data.has_kiosk', true);
         $token = $this->office->fresh()->kiosk_token;
         $this->assertNotNull($token);
 

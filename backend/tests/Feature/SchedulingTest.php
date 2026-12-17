@@ -11,12 +11,13 @@ use App\Models\WorkLocation;
 use App\Services\GeoService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 class SchedulingTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     private const LAT = 32.8872;
 
@@ -74,10 +75,11 @@ class SchedulingTest extends TestCase
         $this->travelTo(today()->setTime(11, 0));
         $this->getJson('/api/v1/me', $this->headers())->assertJsonPath('day.status', 'holiday')->assertJsonPath('day.holiday', 'National day');
 
-        $this->actingAs(User::factory()->admin()->create())->get('/admin')
+        $this->adminApi('GET', 'overview', [], User::factory()->admin()->create())
             ->assertOk()
-            ->assertSee('<span class="pill bl"><i></i>Holiday</span>', false)
-            ->assertDontSee('<span class="pill r"><i></i>Absent</span>', false);
+            ->assertJsonPath('holiday', 'National day')
+            ->assertJsonPath('rows.0.state', 'holiday')
+            ->assertJsonPath('counts.absent', 0);
 
     }
 

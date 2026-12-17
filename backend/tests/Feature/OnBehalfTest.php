@@ -8,12 +8,13 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AdminApi;
 use Tests\Concerns\AttendanceSetup;
 use Tests\TestCase;
 
 class OnBehalfTest extends TestCase
 {
-    use AttendanceSetup, RefreshDatabase;
+    use AdminApi, AttendanceSetup, RefreshDatabase;
 
     private const REASON = 'نسي الموظف هاتفه في المنزل';
 
@@ -29,12 +30,12 @@ class OnBehalfTest extends TestCase
 
     private function onBehalf(array $data, ?User $as = null)
     {
-        return $this->actingAs($as ?? $this->admin)->post("/admin/employees/{$this->employee->id}/on-behalf", $data);
+        return $this->adminApi('POST', "employees/{$this->employee->id}/on-behalf", $data, $as ?? $this->admin);
     }
 
     public function test_admin_checks_in_on_behalf_with_reason(): void
     {
-        $this->onBehalf(['action' => 'check_in', 'reason' => self::REASON])->assertSessionHasNoErrors();
+        $this->onBehalf(['action' => 'check_in', 'reason' => self::REASON])->assertSuccessful();
 
         $day = $this->employee->attendances()->sole();
         $this->assertSame('on_behalf', $day->check_in_method);
@@ -49,8 +50,8 @@ class OnBehalfTest extends TestCase
 
     public function test_reason_is_required_and_whitespace_is_rejected(): void
     {
-        $this->onBehalf(['action' => 'check_in', 'reason' => ''])->assertSessionHasErrors('reason');
-        $this->onBehalf(['action' => 'check_in', 'reason' => '            '])->assertSessionHasErrors('reason');
+        $this->onBehalf(['action' => 'check_in', 'reason' => ''])->assertJsonValidationErrors('reason');
+        $this->onBehalf(['action' => 'check_in', 'reason' => '            '])->assertJsonValidationErrors('reason');
 
         $this->assertSame(0, Attendance::count());
     }
@@ -58,7 +59,7 @@ class OnBehalfTest extends TestCase
     public function test_future_time_is_rejected(): void
     {
         $this->onBehalf(['action' => 'check_in', 'reason' => self::REASON, 'at' => now()->addHour()->format('Y-m-d H:i')])
-            ->assertSessionHasErrors('at');
+            ->assertJsonValidationErrors('at');
 
         $this->assertSame(0, Attendance::count());
     }
@@ -79,7 +80,7 @@ class OnBehalfTest extends TestCase
 
         $this->travelTo(now()->addDay()->setTime(9, 0));
         $this->onBehalf(['action' => 'check_out', 'reason' => self::REASON, 'at' => now()->subDay()->setTime(16, 0)->format('Y-m-d H:i')])
-            ->assertSessionHasNoErrors();
+            ->assertSuccessful();
 
         $day = $this->employee->attendances()->sole();
         $this->assertFalse($day->check_out_missing);
@@ -101,7 +102,7 @@ class OnBehalfTest extends TestCase
 
         $monday = now()->startOfWeek();
         $this->onBehalf(['action' => 'check_out', 'reason' => self::REASON, 'at' => $monday->copy()->setTime(16, 0)->format('Y-m-d H:i')])
-            ->assertSessionHasNoErrors();
+            ->assertSuccessful();
 
         $days = $this->employee->attendances()->orderBy('check_in_at')->get();
         $this->assertSame([false, true], $days->pluck('check_out_missing')->all());
@@ -113,28 +114,29 @@ class OnBehalfTest extends TestCase
         $this->apiCheckIn($this->login())->assertCreated();
 
         $this->onBehalf(['action' => 'check_out', 'reason' => self::REASON, 'at' => now()->setTime(7, 0)->format('Y-m-d H:i')])
-            ->assertSessionHasErrors('at');
+            ->assertJsonValidationErrors('at');
 
         $this->assertNull($this->employee->attendances()->sole()->check_out_at);
     }
 
-    public function test_employee_page_has_the_on_behalf_form(): void
+    public function test_employee_details_are_available_to_the_dashboard(): void
     {
-        $this->actingAs($this->admin)->get("/admin/employees/{$this->employee->id}/edit")
+        $this->adminApi('GET', "employees/{$this->employee->id}")
             ->assertOk()
-            ->assertSee(__('Record attendance on behalf'))
-            ->assertSee(route('admin.on-behalf.store', $this->employee), false);
+            ->assertJsonPath('data.id', $this->employee->id)
+            ->assertJsonStructure(['data' => ['devices', 'assignments', 'shift', 'work_location']]);
     }
 
     public function test_report_shows_on_behalf_badge_with_admin_name(): void
     {
-        $this->onBehalf(['action' => 'check_in', 'reason' => self::REASON])->assertSessionHasNoErrors();
+        $this->onBehalf(['action' => 'check_in', 'reason' => self::REASON])->assertSuccessful();
         $range = '?from='.today()->toDateString().'&to='.today()->addDay()->toDateString();
 
-        $this->actingAs($this->admin)->get('/admin/reports'.$range)
+        $this->adminApi('GET', 'reports/attendance'.$range)
             ->assertOk()
-            ->assertSee(__('On behalf').' · Head Admin');
+            ->assertJsonPath('data.0.check_in_method', 'on_behalf')
+            ->assertJsonPath('data.0.check_in_by.name', 'Head Admin');
 
-        $this->actingAs($this->admin)->get('/admin/reports'.$range.'&export=xlsx')->assertOk();
+        $this->adminApi('GET', 'reports/attendance'.$range.'&export=xlsx')->assertOk();
     }
 }

@@ -1,0 +1,7 @@
+.DS_Store
+.claude/
+.vscode/
+.idea/
+
+# Local settings (copy from .env.example)
+frontend/.env

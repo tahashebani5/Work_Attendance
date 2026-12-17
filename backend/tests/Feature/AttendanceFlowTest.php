@@ -11,11 +11,12 @@ use App\Models\WorkLocation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class AttendanceFlowTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     private const OFFICE_LAT = 32.8872;
 
@@ -205,20 +206,25 @@ class AttendanceFlowTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
 
-        foreach (['/admin', '/admin/employees', '/admin/locations', '/admin/shifts', '/admin/policies', '/admin/exits', '/admin/selfies', '/admin/reports', '/admin/employees/create', '/admin/locations/create'] as $url) {
-            $this->actingAs($admin)->get($url)->assertOk();
+        foreach (['overview', 'lookups', 'badges', 'employees', "employees/{$this->employee->id}", 'locations', "locations/{$this->employee->work_location_id}", 'shifts', 'policies',
+            'departments', 'holidays', 'announcements', 'exits', 'requests', 'selfies', 'reports/attendance', 'reports/monthly', 'audit', 'offline', 'settings', 'auth/me'] as $url) {
+            $this->adminApi('GET', $url, [], $admin)->assertOk();
         }
 
-        $this->actingAs($this->employee)->get('/admin')->assertRedirect('/admin/login');
+        // A plain employee can't sign in to the dashboard, even with a dashboard-named token.
+        $this->adminApi('GET', 'overview', [], $this->employee)->assertForbidden();
     }
 
-    public function test_admin_panel_switches_to_arabic(): void
+    public function test_admin_api_answers_in_arabic(): void
     {
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin)->get('/admin/lang/ar')->assertRedirect();
-        $this->actingAs($admin)->get('/admin')->assertOk()->assertSee('dir="rtl"', false)->assertSee('لوحة التحكم');
-        $this->actingAs($admin)->get('/admin/lang/en');
-        $this->actingAs($admin)->get('/admin')->assertSee('dir="ltr"', false);
+        // The dashboard asks for Arabic messages (Accept-Language: ar).
+        $this->app['auth']->forgetGuards();
+        $token = $admin->createToken(\App\Http\Controllers\Api\Admin\AuthController::TOKEN_NAME)->plainTextToken;
+        $this->postJson('/api/v1/admin/holidays', [], ['Authorization' => 'Bearer '.$token, 'Accept-Language' => 'ar'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.name.0', 'حقل الاسم مطلوب.');
+        $this->postJson('/api/v1/admin/devices/999999/approve', [], ['Authorization' => 'Bearer '.$token, 'Accept-Language' => 'ar'])->assertNotFound();
     }
 }

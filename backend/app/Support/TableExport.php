@@ -58,7 +58,7 @@ class TableExport
 
     public static function pdf(string $filename, string $title, array $headers, iterable $rows, ?string $subtitle = null): Response
     {
-        $html = view('admin.reports.pdf-table', compact('title', 'subtitle', 'headers', 'rows'))->render();
+        $html = view('exports.table-pdf', compact('title', 'subtitle', 'headers', 'rows'))->render();
 
         return self::pdfResponse($html, $filename, landscape: count($headers) > 7);
     }

@@ -10,11 +10,12 @@ use App\Services\FaceMatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\Concerns\AttendanceSetup;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class CheckInRulesTest extends TestCase
 {
-    use AttendanceSetup, RefreshDatabase;
+    use AdminApi, AttendanceSetup, RefreshDatabase;
 
     private array $headers;
 
@@ -75,7 +76,7 @@ class CheckInRulesTest extends TestCase
         $this->checkIn(photo: true)->assertCreated();
         $admin = \App\Models\User::factory()->admin()->create();
 
-        $this->actingAs($admin)->get('/admin/reports/'.Attendance::sole()->id)->assertOk()->assertSee(__('Office photo'));
+        $this->adminApi('GET', 'reports/attendance/'.Attendance::sole()->id, [], $admin)->assertOk()->assertJsonPath('data.check_in.photo_kind', 'office');
     }
 
     public function test_selfie_is_face_matched(): void

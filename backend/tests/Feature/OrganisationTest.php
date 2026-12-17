@@ -9,11 +9,12 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class OrganisationTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     private User $manager;
 
@@ -35,41 +36,53 @@ class OrganisationTest extends TestCase
 
     public function test_manager_can_sign_in_and_sees_only_their_department(): void
     {
-        $this->post('/admin/login', ['email' => 'mona@test.com', 'password' => 'password'])->assertRedirect('/admin');
+        $token = $this->postJson('/api/v1/admin/auth/login', ['email' => 'mona@test.com', 'password' => 'password'])
+            ->assertOk()->assertJsonPath('user.is_manager', true)->assertJsonPath('user.is_admin', false)->json('token');
+        $auth = ['Authorization' => 'Bearer '.$token];
 
-        $this->get('/admin')->assertOk()->assertSee('Tariq Team')->assertDontSee('Omar Other');
-        $this->get('/admin/employees')->assertOk()->assertSee('Tariq Team')->assertDontSee('Omar Other');
+        $names = collect($this->getJson('/api/v1/admin/overview', $auth)->assertOk()->json('rows'))->pluck('user.name');
+        $this->assertContains('Tariq Team', $names);
+        $this->assertNotContains('Omar Other', $names);
+
+        $names = collect($this->getJson('/api/v1/admin/employees', $auth)->assertOk()->json('data'))->pluck('name');
+        $this->assertContains('Tariq Team', $names);
+        $this->assertNotContains('Omar Other', $names);
+
+        $this->getJson("/api/v1/admin/employees/{$this->otherEmployee->id}", $auth)->assertNotFound();
     }
 
     public function test_manager_cannot_open_settings_pages(): void
     {
-        foreach (['/admin/locations', '/admin/shifts', '/admin/departments', '/admin/holidays', '/admin/audit', '/admin/announcements', "/admin/employees/{$this->teamMember->id}/edit"] as $url) {
-            $this->actingAs($this->manager)->get($url)->assertForbidden();
+        foreach (['locations', 'shifts', 'policies', 'departments', 'holidays', 'audit', 'announcements', 'settings', 'offline'] as $url) {
+            $this->adminApi('GET', $url, [], $this->manager)->assertForbidden();
         }
+        $this->adminApi('PUT', "employees/{$this->teamMember->id}", ['name' => 'x'], $this->manager)->assertForbidden();
+        $this->adminApi('POST', 'employees', ['name' => 'x'], $this->manager)->assertForbidden();
     }
 
     public function test_manager_cannot_review_another_departments_exit(): void
     {
         $exit = $this->exitFor($this->otherEmployee);
 
-        $this->actingAs($this->manager)->post("/admin/exits/{$exit->id}/review", ['decision' => 'accepted'])->assertNotFound();
+        $this->adminApi('POST', "exits/{$exit->id}/review", ['decision' => 'accepted'], $this->manager)->assertNotFound();
         $this->assertSame(AreaExit::STATUS_PENDING_REVIEW, $exit->fresh()->status);
     }
 
     public function test_plain_employee_cannot_sign_in_to_the_panel(): void
     {
-        $this->post('/admin/login', ['email' => $this->teamMember->email, 'password' => 'password'])->assertSessionHasErrors('email');
-        $this->assertGuest();
+        $this->postJson('/api/v1/admin/auth/login', ['email' => $this->teamMember->email, 'password' => 'password'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->assertSame(0, $this->teamMember->tokens()->count());
     }
 
     public function test_admin_changes_are_logged_without_passwords(): void
     {
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin)->put("/admin/employees/{$this->teamMember->id}", [
+        $this->adminApi('PUT', "employees/{$this->teamMember->id}", [
             'name' => 'Tariq Renamed', 'email' => $this->teamMember->email, 'password' => 'new-secret',
             'annual_leave_days' => 25, 'is_active' => 1,
-        ])->assertRedirect();
+        ], $admin)->assertOk();
 
         $log = AuditLog::where('subject_type', 'User')->where('action', 'updated')->sole();
         $this->assertSame($admin->id, $log->user_id);
@@ -77,7 +90,7 @@ class OrganisationTest extends TestCase
         $this->assertSame(['•••', '•••'], $log->changes['password']);
         $this->assertStringNotContainsString('new-secret', json_encode($log->changes));
 
-        $this->actingAs($admin)->get('/admin/audit')->assertOk()->assertSee('Tariq Renamed');
+        $this->adminApi('GET', 'audit', [], $admin)->assertOk()->assertJsonPath('data.0.changes.name.1', 'Tariq Renamed');
     }
 
     public function test_long_exit_alerts_the_department_manager(): void

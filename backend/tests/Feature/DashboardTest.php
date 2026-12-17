@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AdminApi;
 use Tests\Concerns\AttendanceSetup;
 use Tests\TestCase;
 
+/** The admin dashboard's home page data (GET /api/v1/admin/overview). */
 class DashboardTest extends TestCase
 {
-    use AttendanceSetup, RefreshDatabase;
+    use AdminApi, AttendanceSetup, RefreshDatabase;
 
     private User $admin;
 
@@ -29,35 +31,61 @@ class DashboardTest extends TestCase
 
     public function test_headline_counts_who_is_here(): void
     {
-        $this->actingAs($this->admin)->get('/admin')->assertOk()
-            ->assertSee('<section class="kpis"', false)
-            ->assertSee('<span class="v num" dir="ltr">1<small> / 1</small></span>', false)
-            ->assertSee(__('Here today'));
+        $this->adminApi('GET', 'overview')->assertOk()
+            ->assertJsonPath('stats.present', 1)
+            ->assertJsonPath('stats.scheduled', 1)
+            ->assertJsonPath('stats.attendance_rate', 100)
+            ->assertJsonPath('counts.inside', 1)
+            ->assertJsonPath('rows.0.state', 'inside');
     }
 
-    public function test_arrivals_timeline_marks_each_check_in_and_the_shift(): void
+    public function test_arrivals_and_main_shift(): void
     {
-        $this->actingAs($this->admin)->get('/admin')->assertOk()
-            ->assertSee(__('Today\'s arrivals'))
-            ->assertSee('class="tick late"', false)
-            ->assertSee('title="Employee One 08:20"', false)
-            ->assertSee(__('Shift :from to :to, late after :grace', ['from' => '08:00', 'to' => '16:00', 'grace' => '08:15']))
-            ->assertSee(__('Now :t', ['t' => '10:42']));
+        $r = $this->adminApi('GET', 'overview')->assertOk()
+            ->assertJsonPath('shift.start', '08:00')
+            ->assertJsonPath('shift.end', '16:00')
+            ->assertJsonPath('shift.grace_until', '08:15')
+            ->assertJsonPath('arrivals.0.name', 'Employee One')
+            ->assertJsonPath('arrivals.0.late', true);
+
+        $this->assertStringContainsString('T08:20:00', $r->json('arrivals.0.at'));
+        $this->assertSame('late_check_in', $r->json('activity.0.type'));
     }
 
-    public function test_decision_list_links_to_each_queue(): void
+    public function test_badges_and_lookups(): void
     {
-        $this->actingAs($this->admin)->get('/admin')->assertOk()
-            ->assertSee(__('Needs your decision'))
-            ->assertSee(__('Offline items to review'))
-            ->assertSee(route('admin.offline.index'), false);
+        $this->adminApi('GET', 'badges')->assertOk()->assertJsonStructure(['requests', 'exits', 'devices', 'offline']);
+        $this->adminApi('GET', 'lookups')->assertOk()
+            ->assertJsonPath('employees.0.name', 'Employee One')
+            ->assertJsonStructure(['departments', 'locations', 'shifts', 'policies', 'managers', 'timezone']);
     }
 
-    public function test_sidebar_is_grouped(): void
+    public function test_admin_sign_in_returns_a_token_and_phone_tokens_cannot_open_the_admin_api(): void
     {
-        $this->actingAs($this->admin)->get('/admin')->assertOk()
-            ->assertSee('<span class="label">'.__('Today').'</span>', false)
-            ->assertSee('<span class="label">'.__('Records').'</span>', false)
-            ->assertSee('<span class="label">'.__('Setup').'</span>', false);
+        $this->app['auth']->forgetGuards(); // the phone login of setUp()
+        $token = $this->postJson('/api/v1/admin/auth/login', ['email' => $this->admin->email, 'password' => 'password'])
+            ->assertOk()->assertJsonPath('user.is_admin', true)->json('token');
+        $this->getJson('/api/v1/admin/auth/me', ['Authorization' => 'Bearer '.$token])->assertOk()->assertJsonPath('user.id', $this->admin->id);
+        $this->app['auth']->forgetGuards();
+
+        // Wrong password.
+        $this->postJson('/api/v1/admin/auth/login', ['email' => $this->admin->email, 'password' => 'nope'])->assertUnprocessable()->assertJsonValidationErrors('email');
+
+        // A token from the phone login (even an admin's) is refused by the admin API.
+        $phoneToken = $this->admin->createToken('some-phone-id')->plainTextToken;
+        $this->getJson('/api/v1/admin/overview', ['Authorization' => 'Bearer '.$phoneToken])->assertForbidden();
+        $this->app['auth']->forgetGuards();
+
+        // No token at all.
+        $this->getJson('/api/v1/admin/overview')->assertUnauthorized();
+    }
+
+    public function test_sign_out_removes_the_token(): void
+    {
+        $this->app['auth']->forgetGuards(); // the phone login of setUp()
+        $token = $this->postJson('/api/v1/admin/auth/login', ['email' => $this->admin->email, 'password' => 'password'])->json('token');
+        $this->postJson('/api/v1/admin/auth/logout', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/admin/overview', ['Authorization' => 'Bearer '.$token])->assertUnauthorized();
     }
 }

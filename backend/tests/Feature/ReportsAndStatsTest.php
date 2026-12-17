@@ -8,11 +8,12 @@ use App\Models\Shift;
 use App\Models\User;
 use App\Models\WorkLocation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class ReportsAndStatsTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     private User $employee;
 
@@ -62,15 +63,22 @@ class ReportsAndStatsTest extends TestCase
     public function test_monthly_report_exports(): void
     {
         $admin = User::factory()->admin()->create();
-        $this->actingAs($admin)->get('/admin/reports/monthly?month=2026-06')->assertOk()->assertSee('سارة علي');
+        $this->adminApi('GET', 'reports/monthly?month=2026-06', [], $admin)->assertOk()
+            ->assertJsonPath('month', '2026-06')
+            ->assertJsonPath('data.0.user.name', 'سارة علي')
+            ->assertJsonPath('data.0.totals.late_days', 1);
 
-        $xlsx = $this->actingAs($admin)->get('/admin/reports/monthly?month=2026-06&export=xlsx')->assertOk();
+        $xlsx = $this->adminApi('GET', 'reports/monthly?month=2026-06&export=xlsx', [] , $admin)->assertOk();
         $this->assertStringContainsString('spreadsheetml', $xlsx->headers->get('Content-Type'));
 
-        $pdf = $this->actingAs($admin)->get('/admin/reports/monthly?month=2026-06&export=pdf')->assertOk();
+        $pdf = $this->adminApi('GET', 'reports/monthly?month=2026-06&export=pdf', [] , $admin)->assertOk();
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
 
-        $this->actingAs($admin)->get('/admin/reports?from=2026-06-01&to=2026-06-30&export=xlsx')->assertOk();
+        $this->adminApi('GET', 'reports/attendance?from=2026-06-01&to=2026-06-30&export=xlsx', [], $admin)->assertOk();
+        $this->adminApi('GET', 'reports/attendance?from=2026-06-01&to=2026-06-30', [], $admin)->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('summary.late_days', 1)
+            ->assertJsonPath('summary.overtime_minutes', 90);
     }
 
     public function test_change_password(): void

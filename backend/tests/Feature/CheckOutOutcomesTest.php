@@ -8,11 +8,12 @@ use App\Models\EmployeeRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\AttendanceSetup;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class CheckOutOutcomesTest extends TestCase
 {
-    use AttendanceSetup, RefreshDatabase;
+    use AdminApi, AttendanceSetup, RefreshDatabase;
 
     private User $admin;
 
@@ -90,7 +91,7 @@ class CheckOutOutcomesTest extends TestCase
         $headers = $this->forgetCheckOut();
 
         $this->postJson('/api/v1/requests', ['type' => 'correction', 'starts_on' => today()->toDateString(), 'end_time' => '16:00', 'reason' => 'Forgot to check out'], $headers)->assertCreated();
-        $this->actingAs($this->admin)->post('/admin/requests/'.EmployeeRequest::sole()->id.'/review', ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->adminApi('POST', 'requests/'.EmployeeRequest::sole()->id.'/review', ['decision' => 'approved'])->assertOk();
 
         $day = $this->employee->attendances()->sole();
         $this->assertFalse($day->check_out_missing);
@@ -113,12 +114,10 @@ class CheckOutOutcomesTest extends TestCase
         // 'to' is one day later: SQLite stores work_date with a time, so a same-day 'to' would drop the last day.
         $range = '?from='.now()->subDay()->toDateString().'&to='.now()->addDay()->toDateString();
 
-        $this->actingAs($this->admin)->get('/admin/reports'.$range)
-            ->assertOk()
-            ->assertSee(__('Check-out not recorded'))
-            ->assertSee(__('Left early'));
+        $days = collect($this->adminApi('GET', 'reports/attendance'.$range)->assertOk()->json('data'));
+        $this->assertTrue($days->contains('check_out_missing', true));
+        $this->assertTrue($days->contains(fn ($d) => $d['early_leave_minutes'] > 0));
 
-        $missingOnly = $this->actingAs($this->admin)->get('/admin/reports'.$range.'&missing=1')->assertOk();
-        $this->assertSame(1, $missingOnly->viewData('attendances')->total());
+        $this->adminApi('GET', 'reports/attendance'.$range.'&missing=1')->assertOk()->assertJsonPath('meta.total', 1);
     }
 }

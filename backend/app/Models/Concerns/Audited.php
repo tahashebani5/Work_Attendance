@@ -21,7 +21,7 @@ trait Audited
 
     private static function audit(string $action, Model $model, array $changes): void
     {
-        if (! Auth::guard('web')->check() || app()->runningInConsole() && ! app()->runningUnitTests()) {
+        if (! self::byAdmin() || app()->runningInConsole() && ! app()->runningUnitTests()) {
             return;
         }
 
@@ -30,6 +30,24 @@ trait Audited
         }
 
         AuditLog::record($action, $model, $changes);
+    }
+
+    /**
+     * Changes are logged when an admin makes them: signed in to the web (tests, tinker) or
+     * calling the admin API with an admin dashboard token. Employees' own phone calls are not logged here.
+     */
+    private static function byAdmin(): bool
+    {
+        if (Auth::guard('web')->check()) {
+            return true;
+        }
+
+        // Only look at a user the auth middleware already resolved (never resolve one here).
+        $guard = Auth::guard();
+        $user = method_exists($guard, 'hasUser') && $guard->hasUser() ? $guard->user() : null;
+        $token = $user && method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
+
+        return $token !== null && ($token->name ?? null) === \App\Http\Controllers\Api\Admin\AuthController::TOKEN_NAME;
     }
 
     /** ['field' => [old, new]] for every changed field. */

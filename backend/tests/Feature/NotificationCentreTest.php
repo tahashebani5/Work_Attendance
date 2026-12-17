@@ -9,11 +9,12 @@ use App\Models\User;
 use App\Models\WorkLocation;
 use App\Services\PushNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AdminApi;
 use Tests\TestCase;
 
 class NotificationCentreTest extends TestCase
 {
-    use RefreshDatabase;
+    use AdminApi, RefreshDatabase;
 
     private User $employee;
 
@@ -62,9 +63,8 @@ class NotificationCentreTest extends TestCase
             'reason' => 'Bank', 'status' => AreaExit::STATUS_PENDING_REVIEW,
         ]);
 
-        $this->actingAs(User::factory()->admin()->create())
-            ->post("/admin/exits/{$exit->id}/review", ['decision' => 'rejected', 'review_note' => 'Too long'])
-            ->assertRedirect();
+        $this->adminApi('POST', "exits/{$exit->id}/review", ['decision' => 'rejected', 'review_note' => 'Too long'], User::factory()->admin()->create())
+            ->assertOk();
 
         $notification = AppNotification::sole();
         $this->assertSame('exit_reviewed', $notification->type);
@@ -123,9 +123,8 @@ class NotificationCentreTest extends TestCase
         $elsewhere = User::factory()->create(['work_location_id' => $otherArea->id]);
         $inactive = User::factory()->create(['work_location_id' => $this->office->id, 'is_active' => false]);
 
-        $this->actingAs(User::factory()->admin()->create())
-            ->post('/admin/announcements', ['title' => 'Office closed', 'body' => 'Closed on Thursday.', 'work_location_id' => $this->office->id])
-            ->assertRedirect('/admin/announcements');
+        $this->adminApi('POST', 'announcements', ['title' => 'Office closed', 'body' => 'Closed on Thursday.', 'work_location_id' => $this->office->id], User::factory()->admin()->create())
+            ->assertCreated()->assertJsonPath('recipients', 1);
 
         $notification = AppNotification::sole();
         $this->assertSame($this->employee->id, $notification->user_id);
@@ -141,25 +140,24 @@ class NotificationCentreTest extends TestCase
         $second = User::factory()->create();
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin)
-            ->post('/admin/announcements', ['title' => 'Eid holiday', 'body' => 'Enjoy!', 'work_location_id' => ''])
-            ->assertRedirect();
+        $this->adminApi('POST', 'announcements', ['title' => 'Eid holiday', 'body' => 'Enjoy!', 'work_location_id' => ''], $admin)
+            ->assertCreated();
 
         $this->assertSame(2, AppNotification::count());
         $this->assertSame(0, AppNotification::where('user_id', $admin->id)->count());
         AppNotification::where('user_id', $second->id)->update(['read_at' => now()]);
 
-        $this->actingAs($admin)->get('/admin/announcements')
+        $this->adminApi('GET', 'announcements', [], $admin)
             ->assertOk()
-            ->assertSee('Eid holiday')
-            ->assertSee('1 / 2');
+            ->assertJsonPath('data.0.title', 'Eid holiday')
+            ->assertJsonPath('data.0.read_count', 1)
+            ->assertJsonPath('data.0.recipients_count', 2);
     }
 
     public function test_announcement_needs_title_and_message(): void
     {
-        $this->actingAs(User::factory()->admin()->create())
-            ->post('/admin/announcements', ['title' => '', 'body' => ''])
-            ->assertSessionHasErrors(['title', 'body']);
+        $this->adminApi('POST', 'announcements', ['title' => '', 'body' => ''], User::factory()->admin()->create())
+            ->assertJsonValidationErrors(['title', 'body']);
 
         $this->assertSame(0, AppNotification::count());
     }

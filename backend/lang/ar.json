@@ -622,5 +622,8 @@
     ":name has been outside the area for :n min and gave no reason": ":name خارج المنطقة منذ :n د ولم يذكر سبباً",
     "Here today": "حاضرون اليوم",
     "Not checked in": "لم يسجّلوا الحضور",
-    "On leave or holiday": "في إجازة أو عطلة"
+    "On leave or holiday": "في إجازة أو عطلة",
+    "Signed out.": "تم تسجيل الخروج.",
+    "Password changed.": "تم تغيير كلمة المرور.",
+    "The current password is wrong.": "كلمة المرور الحالية غير صحيحة."
 }

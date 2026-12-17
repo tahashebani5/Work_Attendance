@@ -1,9 +1,8 @@
 <?php
 
-use App\Http\Middleware\EnsureFullAdmin;
-use App\Http\Middleware\EnsureIsAdmin;
+use App\Http\Middleware\EnsureAdminToken;
+use App\Http\Middleware\EnsureFullAdminApi;
 use App\Http\Middleware\EnsureKnownDevice;
-use App\Http\Middleware\SetLocale;
 use App\Services\AttendanceException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -20,13 +19,15 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Railway (and most hosts) put the app behind a proxy that handles HTTPS.
         $middleware->trustProxies(at: '*');
-        $middleware->web(append: [SetLocale::class]);
         $middleware->alias([
-            'admin' => EnsureIsAdmin::class,
-            'admin.full' => EnsureFullAdmin::class,
+            // Admin API, used by the separate admin dashboard web app (../dashboard).
+            'admin.token' => EnsureAdminToken::class,
+            'admin.full' => EnsureFullAdminApi::class,
+            // Employee API, used by the Flutter app.
             'device' => EnsureKnownDevice::class,
         ]);
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('admin.login'));
+        // There is no web sign-in page any more: everything that needs a sign-in is API (401 JSON).
+        $middleware->redirectGuestsTo(fn (Request $request) => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Business-rule messages ("outside the area", "too early"…) are not errors worth logging.
